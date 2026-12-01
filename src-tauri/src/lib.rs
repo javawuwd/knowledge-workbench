@@ -1,7 +1,6 @@
 mod commands;
 mod classify;
 mod db;
-mod fs;
 
 use std::sync::Mutex;
 use tauri::Manager;

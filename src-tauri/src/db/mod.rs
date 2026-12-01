@@ -114,36 +114,21 @@ pub fn delete_notebook(db: &Database, id: &str) -> Result<()> {
 // ========== Note CRUD ==========
 
 pub fn get_notes(db: &Database, notebook_id: Option<&str>) -> Result<Vec<Note>> {
-    let sql = match notebook_id {
-        Some(_) => "SELECT id, notebook_id, title, file_name, content, created_at, updated_at FROM notes WHERE is_deleted = 0 AND notebook_id = ?1 ORDER BY updated_at DESC",
-        None => "SELECT id, notebook_id, title, file_name, content, created_at, updated_at FROM notes WHERE is_deleted = 0 ORDER BY updated_at DESC",
-    };
-
-    let mut stmt = db.conn.prepare(sql)?;
-    let notes_iter = match notebook_id {
-        Some(nb_id) => stmt.query_map(params![nb_id], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-                row.get::<_, String>(4)?,
-                row.get::<_, i64>(5)?,
-                row.get::<_, i64>(6)?,
-            ))
-        })?,
-        None => stmt.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-                row.get::<_, String>(4)?,
-                row.get::<_, i64>(5)?,
-                row.get::<_, i64>(6)?,
-            ))
-        })?,
-    };
+    // 单条 SQL 兼容两种查询，避免 match 分支返回不同闭包类型
+    let mut stmt = db.conn.prepare(
+        "SELECT id, notebook_id, title, file_name, content, created_at, updated_at FROM notes WHERE is_deleted = 0 AND (?1 IS NULL OR notebook_id = ?1) ORDER BY updated_at DESC",
+    )?;
+    let notes_iter = stmt.query_map(params![notebook_id], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?,
+            row.get::<_, i64>(5)?,
+            row.get::<_, i64>(6)?,
+        ))
+    })?;
 
     let mut notes = Vec::new();
     for row in notes_iter {
