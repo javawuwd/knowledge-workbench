@@ -134,6 +134,20 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
     }
   }
 
+  async function removeNotebook(id: string) {
+    await api.deleteNotebook(id);
+    notebooks.value = notebooks.value.filter((n) => n.id !== id);
+    notes.value = notes.value.filter((n) => n.notebook_id !== id);
+    if (selectedNotebookId.value === id) selectedNotebookId.value = null;
+    if (currentNote.value?.notebook_id === id) currentNote.value = null;
+  }
+
+  async function removeNote(id: string) {
+    await api.deleteNote(id);
+    notes.value = notes.value.filter((n) => n.id !== id);
+    if (currentNote.value?.id === id) currentNote.value = null;
+  }
+
   return {
     // state
     notebooks,
@@ -160,5 +174,7 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
     moveCurrentNote,
     checkClassification,
     acceptSuggestedMove,
+    removeNotebook,
+    removeNote,
   };
 });

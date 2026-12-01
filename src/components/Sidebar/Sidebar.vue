@@ -38,6 +38,21 @@ async function handleCreateNote() {
 function selectAllNotes() {
   store.selectedNotebookId = null;
 }
+
+async function handleDeleteNotebook(nb: { id: string; name: string }) {
+  const count = groupedNotes.value.get(nb.id)?.notes.length || 0;
+  const msg =
+    count > 0
+      ? `删除笔记本「${nb.name}」？其中 ${count} 条笔记将一并删除。`
+      : `删除笔记本「${nb.name}」？`;
+  if (!confirm(msg)) return;
+  await store.removeNotebook(nb.id);
+}
+
+async function handleDeleteNote(note: { id: string; title: string }) {
+  if (!confirm(`删除笔记「${note.title || "无标题"}」？`)) return;
+  await store.removeNote(note.id);
+}
 </script>
 
 <template>
@@ -79,8 +94,11 @@ function selectAllNotes() {
           :class="{ active: store.selectedNotebookId === nb.id }"
           @click="store.selectNotebook(nb.id)"
         >
-          <span>📁 {{ nb.name }}</span>
-          <span class="count">{{ groupedNotes.get(nb.id)?.notes.length || 0 }}</span>
+          <span class="item-name">📁 {{ nb.name }}</span>
+          <span class="item-meta">
+            <span class="count">{{ groupedNotes.get(nb.id)?.notes.length || 0 }}</span>
+            <button class="del-btn" title="删除笔记本" @click.stop="handleDeleteNotebook(nb)">🗑</button>
+          </span>
         </div>
       </div>
     </div>
@@ -116,6 +134,7 @@ function selectAllNotes() {
           :class="{ active: store.currentNote?.id === note.id }"
           @click="store.selectNote(note.id)"
         >
+          <button class="del-btn note-del" title="删除笔记" @click.stop="handleDeleteNote(note)">🗑</button>
           <div class="note-title">{{ note.title || "无标题" }}</div>
           <div class="note-excerpt">
             {{ note.content.substring(0, 60) || "空笔记" }}...
@@ -243,6 +262,53 @@ function selectAllNotes() {
   transition: all 0.15s;
 }
 
+.item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* 悬停显示的删除按钮 */
+.del-btn {
+  display: none;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-secondary);
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+
+.notebook-item:hover .del-btn,
+.note-item:hover .del-btn {
+  display: inline-block;
+}
+
+.del-btn:hover {
+  color: #fff;
+  background: var(--accent);
+}
+
+.note-item {
+  position: relative;
+}
+
+.note-del {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+}
+
 .notebook-item:hover {
   background: var(--bg-tertiary);
   color: var(--text-primary);
@@ -285,6 +351,7 @@ function selectAllNotes() {
   font-size: 14px;
   font-weight: 500;
   margin-bottom: 4px;
+  padding-right: 24px;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
