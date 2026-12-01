@@ -22,6 +22,7 @@ chrono = { version = "0.4", features = ["serde"] }
 anyhow = "1"
 thiserror = "2"
 regex = "1"
+base64 = "0.22"
 
 [features]
 # 默认启用自定义协议

@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import type { Notebook, Note, ClassifyRule, ClassifyResult } from "../types";
 import * as api from "../api";
 
@@ -12,6 +12,8 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
   const selectedNotebookId = ref<string | null>(null);
   const searchQuery = ref("");
   const classifySuggestion = ref<ClassifyResult | null>(null);
+  // 图片附件缓存：relPath -> data: URL
+  const imageCache = ref<Record<string, string>>({});
 
   // 计算属性
   const allNotes = computed(() => {
@@ -148,6 +150,73 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
     if (currentNote.value?.id === id) currentNote.value = null;
   }
 
+  // ========== 图片附件 ==========
+  function normSrc(src: string): string {
+    let s = src.trim();
+    if (s.startsWith("./")) s = s.slice(2);
+    if (s.startsWith("/")) s = s.slice(1);
+    return s;
+  }
+
+  function isLocalAsset(src: string): boolean {
+    return normSrc(src).startsWith("assets/");
+  }
+
+  function mimeOf(ext: string): string {
+    switch ((ext || "").toLowerCase()) {
+      case "jpg":
+      case "jpeg":
+        return "image/jpeg";
+      case "gif":
+        return "image/gif";
+      case "webp":
+        return "image/webp";
+      case "svg":
+        return "image/svg+xml";
+      case "bmp":
+        return "image/bmp";
+      case "png":
+      default:
+        return "image/png";
+    }
+  }
+
+  // 返回可渲染的图片 src：本地附件若已缓存则返回 data URL，否则原样返回
+  function resolveImage(src: string): string {
+    const key = normSrc(src);
+    return imageCache.value[key] ?? src;
+  }
+
+  // 预加载某张本地图片到缓存
+  async function preloadImage(src: string) {
+    const key = normSrc(src);
+    if (!isLocalAsset(src) || imageCache.value[key]) return;
+    try {
+      const b64 = await api.readAttachment(key);
+      if (!b64) return;
+      const ext = key.split(".").pop() ?? "png";
+      imageCache.value = {
+        ...imageCache.value,
+        [key]: `data:${mimeOf(ext)};base64,${b64}`,
+      };
+    } catch {
+      // 读取失败保持原样，不打断渲染
+    }
+  }
+
+  // 监听当前笔记内容，自动预加载其中所有本地图片引用
+  watch(
+    () => currentNote.value?.content ?? "",
+    (c) => {
+      if (!c) return;
+      const refs = [
+        ...c.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g),
+      ].map((m) => m[1]);
+      refs.filter(isLocalAsset).forEach(preloadImage);
+    },
+    { immediate: true }
+  );
+
   return {
     // state
     notebooks,
@@ -176,5 +245,9 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
     acceptSuggestedMove,
     removeNotebook,
     removeNote,
+    // 图片附件
+    imageCache,
+    resolveImage,
+    preloadImage,
   };
 });

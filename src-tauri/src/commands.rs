@@ -223,3 +223,52 @@ pub fn open_data_dir(state: State<'_, AppState>) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+
+// ========== 附件（图片）命令 ==========
+
+#[tauri::command]
+pub fn save_attachment(
+    state: State<'_, AppState>,
+    filename: String,
+    base64_data: String,
+) -> Result<String, String> {
+    use base64::Engine;
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(base64_data.trim())
+        .map_err(|e| format!("base64 解码失败: {}", e))?;
+
+    // 只允许常见图片扩展名，防止写入可执行文件
+    let ext = std::path::Path::new(&filename)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_lowercase())
+        .filter(|e| {
+            matches!(
+                e.as_str(),
+                "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp"
+            )
+        })
+        .unwrap_or_else(|| "png".to_string());
+
+    let name = format!("{}.{}", uuid::Uuid::new_v4().simple(), ext);
+    let assets_dir = state.data_dir.join("assets");
+    std::fs::create_dir_all(&assets_dir).map_err(|e| e.to_string())?;
+    std::fs::write(assets_dir.join(&name), &data).map_err(|e| e.to_string())?;
+    Ok(format!("assets/{}", name))
+}
+
+#[tauri::command]
+pub fn read_attachment(state: State<'_, AppState>, rel_path: String) -> Result<String, String> {
+    // 路径穿越防护
+    if rel_path.contains("..")
+        || rel_path.starts_with('/')
+        || rel_path.starts_with('\\')
+        || rel_path.is_empty()
+    {
+        return Err("非法的附件路径".into());
+    }
+    use base64::Engine;
+    let full = state.data_dir.join(&rel_path);
+    let data = std::fs::read(&full).map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(&data))
+}

@@ -136,6 +136,9 @@ const demoRules: ClassifyRule[] = [
 
 let noteSeq = demoNotes.length;
 
+// 演示模式下的图片附件（内存存储，刷新即失）
+const demoAttachments = new Map<string, string>();
+
 function demoClassify(noteId: string): ClassifyResult | null {
   const note = demoNotes.find((n) => n.id === noteId);
   if (!note) return null;
@@ -350,4 +353,23 @@ export const getDataDir = () => {
 export const openDataDir = () => {
   if (IS_TAURI) return invoke<void>("open_data_dir");
   return Promise.resolve();
+};
+
+// ========== 附件（图片） ==========
+export const saveAttachment = (filename: string, base64Data: string) => {
+  if (IS_TAURI) {
+    return invoke<string>("save_attachment", { filename, base64Data });
+  }
+  const ext = filename.split(".").pop()?.toLowerCase() || "png";
+  const path = `assets/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  demoAttachments.set(path, base64Data);
+  return Promise.resolve(path);
+};
+
+export const readAttachment = (relPath: string) => {
+  if (IS_TAURI) {
+    return invoke<string>("read_attachment", { relPath });
+  }
+  const b64 = demoAttachments.get(relPath);
+  return Promise.resolve(b64 ?? "");
 };

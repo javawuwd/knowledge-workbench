@@ -12,7 +12,13 @@ marked.setOptions({
 
 const htmlContent = computed(() => {
   if (!store.currentNote) return "";
-  return marked.parse(store.currentNote.content) as string;
+  // 把本地附件引用（./assets/xxx）替换为已缓存的 data URL，让图片能在预览里显示
+  const resolved = store.currentNote.content.replace(
+    /(!\[[^\]]*\]\()([^)\s]+)(\))/g,
+    (_m, pre: string, src: string, post: string) =>
+      `${pre}${store.resolveImage(src)}${post}`
+  );
+  return marked.parse(resolved) as string;
 });
 </script>
 

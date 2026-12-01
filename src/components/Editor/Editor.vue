@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, watch, computed, onMounted } from "vue";
+import { ref, watch, computed, onMounted, nextTick } from "vue";
 import { useKnowledgeStore } from "../../stores/knowledge";
+import * as api from "../../api";
 
 const store = useKnowledgeStore();
 const title = ref("");
 const content = ref("");
 const lastSaved = ref("");
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
 onMounted(() => {
   title.value = store.currentNote?.title ?? "";
@@ -47,6 +49,79 @@ const isDirty = computed(() => {
 
 async function moveToNotebook(nbId: string) {
   await store.moveCurrentNote(nbId);
+}
+
+// ========== 图片粘贴 / 拖拽 ==========
+function readFileAsDataURL(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+// 在光标处插入文本并恢复焦点
+function insertAtCursor(text: string) {
+  const el = textareaRef.value;
+  const start = el?.selectionStart ?? content.value.length;
+  const end = el?.selectionEnd ?? start;
+  content.value = `${content.value.slice(0, start)}${text}${content.value.slice(end)}`;
+  scheduleAutoSave();
+  nextTick(() => {
+    if (el) {
+      const pos = start + text.length;
+      el.focus();
+      el.setSelectionRange(pos, pos);
+    }
+  });
+}
+
+async function handleImageFile(file: File) {
+  try {
+    const dataUrl = await readFileAsDataURL(file);
+    const base64 = dataUrl.split(",")[1] ?? "";
+    const relPath = await api.saveAttachment(file.name || "image.png", base64);
+    insertAtCursor(`\n![](./${relPath})\n`);
+    // 立刻预加载，让预览马上显示
+    await store.preloadImage(relPath);
+  } catch (e) {
+    alert("图片保存失败：" + (e as Error)?.message);
+  }
+}
+
+function onPaste(e: ClipboardEvent) {
+  const data = e.clipboardData;
+  if (!data) return;
+  const files: File[] = [];
+  // 优先从 items 取图片（剪贴板截图通常在这里）
+  for (let i = 0; i < data.items.length; i++) {
+    const it = data.items[i];
+    if (it.type.startsWith("image/")) {
+      const f = it.getAsFile();
+      if (f) files.push(f);
+    }
+  }
+  // 兜底：files（部分环境图片以文件形式出现）
+  if (files.length === 0) {
+    for (let i = 0; i < data.files.length; i++) {
+      const f = data.files[i];
+      if (f.type.startsWith("image/")) files.push(f);
+    }
+  }
+  if (files.length === 0) return; // 非图片粘贴走默认行为（粘贴文本）
+  e.preventDefault();
+  files.forEach(handleImageFile);
+}
+
+function onDrop(e: DragEvent) {
+  const files = e.dataTransfer?.files;
+  if (!files || files.length === 0) return;
+  e.preventDefault();
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    if (f.type.startsWith("image/")) handleImageFile(f);
+  }
 }
 </script>
 
@@ -121,10 +196,14 @@ async function moveToNotebook(nbId: string) {
 
     <!-- Markdown 编辑器 -->
     <textarea
+      ref="textareaRef"
       v-model="content"
       class="markdown-editor"
-      placeholder="开始写点什么吧... 支持 Markdown 语法"
+      placeholder="开始写点什么吧... 支持 Markdown 语法，可直接粘贴或拖入图片"
       @input="scheduleAutoSave"
+      @paste="onPaste"
+      @dragover.prevent
+      @drop="onDrop"
       spellcheck="false"
     ></textarea>
   </div>

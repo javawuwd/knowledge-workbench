@@ -65,6 +65,9 @@ pub fn run() {
             // 系统
             commands::get_data_dir,
             commands::open_data_dir,
+            // 附件
+            commands::save_attachment,
+            commands::read_attachment,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
