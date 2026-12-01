@@ -1,4 +1,83 @@
-use crate::db::Database;
+pub mod schema {
+    pub const INIT_SQL: &str = r#"
+        CREATE TABLE IF NOT EXISTS notebooks (
+            id          TEXT PRIMARY KEY,
+            name        TEXT NOT NULL,
+            created_at  INTEGER NOT NULL,
+            updated_at  INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS notes (
+            id          TEXT PRIMARY KEY,
+            notebook_id TEXT NOT NULL REFERENCES notebooks(id),
+            title       TEXT NOT NULL,
+            file_name   TEXT NOT NULL,
+            content     TEXT NOT NULL DEFAULT '',
+            created_at  INTEGER NOT NULL,
+            updated_at  INTEGER NOT NULL,
+            is_deleted  INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS tags (
+            id          TEXT PRIMARY KEY,
+            name        TEXT NOT NULL UNIQUE,
+            color       TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS note_tags (
+            note_id     TEXT NOT NULL REFERENCES notes(id),
+            tag_id      TEXT NOT NULL REFERENCES tags(id),
+            PRIMARY KEY (note_id, tag_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS classify_rules (
+            id          TEXT PRIMARY KEY,
+            name        TEXT NOT NULL,
+            priority    INTEGER NOT NULL DEFAULT 0,
+            enabled     INTEGER NOT NULL DEFAULT 1,
+            conditions  TEXT NOT NULL,
+            target      TEXT NOT NULL,
+            created_at  INTEGER NOT NULL,
+            updated_at  INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);
+        CREATE INDEX IF NOT EXISTS idx_notes_title ON notes(title);
+        CREATE INDEX IF NOT EXISTS idx_rules_priority ON classify_rules(priority DESC);
+    "#;
+}
+
+use rusqlite::Connection;
+use std::path::Path;
+
+pub struct Database {
+    pub conn: Connection,
+}
+
+impl Database {
+    pub fn init(path: &Path) -> anyhow::Result<Self> {
+        let conn = Connection::open(path)?;
+        conn.execute_batch(schema::INIT_SQL)?;
+        Ok(Self { conn })
+    }
+
+    pub fn init_defaults(&self) -> anyhow::Result<()> {
+        let count: i64 =
+            self.conn
+                .query_row("SELECT COUNT(*) FROM notebooks", [], |row| row.get(0))?;
+
+        if count == 0 {
+            let now = chrono::Utc::now().timestamp();
+            let id = uuid::Uuid::new_v4().to_string();
+            self.conn.execute(
+                "INSERT INTO notebooks (id, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+                rusqlite::params![id, name, now],
+            )?;
+        }
+        Ok(())
+    }
+}
+
 use anyhow::Result;
 use chrono::Utc;
 use rusqlite::params;
