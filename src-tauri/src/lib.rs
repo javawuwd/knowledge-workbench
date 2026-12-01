@@ -1,0 +1,74 @@
+mod commands;
+mod classify;
+mod db;
+mod fs;
+
+use std::sync::Mutex;
+use tauri::Manager;
+
+pub struct AppState {
+    pub db: Mutex<db::Database>,
+    pub data_dir: std::path::PathBuf,
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            // 确定数据目录：便携模式用 exe 同级，否则用系统默认
+            let data_dir = if cfg!(debug_assertions) {
+                std::env::current_dir()?.join("data")
+            } else {
+                let exe_dir = std::env::current_exe()?
+                    .parent()
+                    .unwrap_or_else(|| std::path::Path::new("."))
+                    .to_path_buf();
+                exe_dir.join("data")
+            };
+            std::fs::create_dir_all(&data_dir)?;
+
+            let db_path = data_dir.join("data.db");
+            let db = db::Database::init(&db_path)?;
+
+            // 初始化默认笔记本
+            db.init_defaults()?;
+
+            app.manage(AppState {
+                db: Mutex::new(db),
+                data_dir,
+            });
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            // 笔记本
+            commands::get_notebooks,
+            commands::create_notebook,
+            commands::delete_notebook,
+            // 笔记
+            commands::get_notes,
+            commands::get_note,
+            commands::create_note,
+            commands::update_note,
+            commands::delete_note,
+            commands::move_note,
+            commands::search_notes,
+            // 标签
+            commands::get_tags,
+            commands::add_tag_to_note,
+            commands::remove_tag_from_note,
+            // 分类规则
+            commands::get_rules,
+            commands::create_rule,
+            commands::update_rule,
+            commands::delete_rule,
+            commands::classify_note,
+            // 系统
+            commands::get_data_dir,
+            commands::open_data_dir,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
