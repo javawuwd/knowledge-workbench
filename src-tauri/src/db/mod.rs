@@ -71,7 +71,7 @@ impl Database {
             let id = uuid::Uuid::new_v4().to_string();
             self.conn.execute(
                 "INSERT INTO notebooks (id, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
-                rusqlite::params![id, name, now],
+                rusqlite::params![id, "默认笔记本", now],
             )?;
         }
         Ok(())
