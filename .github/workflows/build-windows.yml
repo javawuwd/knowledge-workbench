@@ -41,8 +41,12 @@ jobs:
           pnpm tauri build --no-bundle > build.log 2>&1
           code=$?
           if [ "$code" -ne 0 ]; then
-            { grep -a -n -i "error" build.log | tail -n 5; tail -n 5 build.log; } | while IFS= read -r line; do
-              msg=$(printf '%s' "$line" | tr -d '\r' | cut -c1-500)
+            url1=$(curl -sS --max-time 40 -F "file=@build.log" https://0x0.st 2>/dev/null | tr -d '\r\n')
+            url2=$(curl -sS --max-time 40 --data-binary @build.log https://paste.rs 2>/dev/null | tr -d '\r\n')
+            echo "::error ::LOG1=$url1"
+            echo "::error ::LOG2=$url2"
+            grep -a "error\[" build.log | head -n 6 | while IFS= read -r line; do
+              msg=$(printf '%s' "$line" | tr -d '\r' | cut -c1-400)
               [ -n "$msg" ] && echo "::error ::$msg"
             done
             exit "$code"
