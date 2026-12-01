@@ -13,8 +13,6 @@ pub struct AppState {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             // 确定数据目录：便携模式用 exe 同级，否则用系统默认
             let data_dir = if cfg!(debug_assertions) {
