@@ -37,6 +37,7 @@ jobs:
       - name: Build Tauri (portable exe)
         shell: bash
         run: |
+          set +e
           pnpm tauri build --no-bundle > build.log 2>&1
           code=$?
           if [ "$code" -ne 0 ]; then
