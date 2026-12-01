@@ -151,6 +151,7 @@ async function moveToNotebook(nbId: string) {
 
 .title-input {
   flex: 1;
+  min-width: 0;
   background: transparent;
   border: none;
   font-size: 20px;
@@ -167,16 +168,21 @@ async function moveToNotebook(nbId: string) {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .dirty-indicator {
   font-size: 11px;
   color: var(--warning);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .saved-indicator {
   font-size: 11px;
   color: var(--success);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .action-btn {
