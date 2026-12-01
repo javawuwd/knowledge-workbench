@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -35,7 +38,22 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build Tauri (portable exe)
-        run: pnpm tauri build --no-bundle
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm tauri build --no-bundle 2>&1 | tee build.log
+
+      - name: Publish build log on failure
+        if: failure()
+        shell: bash
+        run: |
+          git config user.name "ci-bot"
+          git config user.email "ci@local"
+          git checkout -B ci-logs
+          cp build.log ci-build.log
+          git add ci-build.log
+          git commit -m "ci: build log" || true
+          git push -f origin ci-logs
 
       - name: Upload EXE
         uses: actions/upload-artifact@v4
