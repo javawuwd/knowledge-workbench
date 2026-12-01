@@ -5,9 +5,6 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
-
 jobs:
   build:
     runs-on: windows-latest
@@ -40,20 +37,16 @@ jobs:
       - name: Build Tauri (portable exe)
         shell: bash
         run: |
-          set -o pipefail
-          pnpm tauri build --no-bundle 2>&1 | tee build.log
-
-      - name: Publish build log on failure
-        if: failure()
-        shell: bash
-        run: |
-          git config user.name "ci-bot"
-          git config user.email "ci@local"
-          git checkout -B ci-logs
-          cp build.log ci-build.log
-          git add ci-build.log
-          git commit -m "ci: build log" || true
-          git push -f origin ci-logs
+          pnpm tauri build --no-bundle > build.log 2>&1
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            { grep -a -n -i "error" build.log | tail -n 5; tail -n 5 build.log; } | while IFS= read -r line; do
+              msg=$(printf '%s' "$line" | tr -d '\r' | cut -c1-500)
+              [ -n "$msg" ] && echo "::error ::$msg"
+            done
+            exit "$code"
+          fi
+          tail -n 20 build.log
 
       - name: Upload EXE
         uses: actions/upload-artifact@v4
