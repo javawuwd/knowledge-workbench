@@ -69,6 +69,8 @@ pub fn run() {
             commands::save_attachment,
             commands::read_attachment,
             commands::cleanup_orphan_assets,
+            commands::save_pdf,
+            commands::reveal_path,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

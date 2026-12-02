@@ -334,3 +334,75 @@ pub fn cleanup_orphan_assets(state: State<'_, AppState>) -> Result<usize, String
     }
     Ok(removed)
 }
+
+// ========== PDF 导出命令 ==========
+
+// 把前端生成的 PDF（base64）保存到 data/exports/，返回完整路径
+#[tauri::command]
+pub fn save_pdf(
+    state: State<'_, AppState>,
+    file_name: String,
+    base64_data: String,
+) -> Result<String, String> {
+    use base64::Engine;
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(base64_data.trim())
+        .map_err(|e| format!("PDF 解码失败: {}", e))?;
+
+    // 去掉文件名里的非法字符
+    let safe: String = file_name
+        .chars()
+        .map(|c| {
+            if c.is_control()
+                || matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+            {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let mut safe = safe.trim().to_string();
+    if safe.is_empty() {
+        safe = "笔记".to_string();
+    }
+    if !safe.to_lowercase().ends_with(".pdf") {
+        safe.push_str(".pdf");
+    }
+
+    let dir = state.data_dir.join("exports");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(&safe);
+    std::fs::write(&path, &data).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+// 在系统文件管理器中定位文件（仅允许 data 目录内的文件）
+#[tauri::command]
+pub fn reveal_path(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let full = std::path::PathBuf::from(&path);
+    if !full.starts_with(&state.data_dir) {
+        return Err("非法的文件路径".into());
+    }
+
+    #[cfg(target_os = "windows")]
+    std::process::Command::new("explorer")
+        .arg(format!("/select,{}", full.display()))
+        .spawn()
+        .map_err(|e| e.to_string())?;
+
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open")
+        .arg("-R")
+        .arg(&full)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+
+    #[cfg(target_os = "linux")]
+    std::process::Command::new("xdg-open")
+        .arg(full.parent().unwrap_or(&full))
+        .spawn()
+        .map_err(|e| e.to_string())?;
+
+    Ok(())
+}

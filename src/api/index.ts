@@ -394,3 +394,26 @@ export const cleanupOrphanAssets = () => {
   }
   return Promise.resolve(removed);
 };
+
+// ========== PDF 导出 ==========
+export const savePdf = (fileName: string, base64Data: string) => {
+  if (IS_TAURI) {
+    return invoke<string>("save_pdf", { fileName, base64Data });
+  }
+  // 演示模式：直接触发浏览器下载
+  const bin = atob(base64Data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName.endsWith(".pdf") ? fileName : `${fileName}.pdf`;
+  a.click();
+  URL.revokeObjectURL(url);
+  return Promise.resolve(`（浏览器演示模式）已下载 ${a.download}`);
+};
+
+export const revealPath = (path: string) => {
+  if (IS_TAURI) return invoke<void>("reveal_path", { path });
+  return Promise.resolve();
+};

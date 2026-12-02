@@ -2,6 +2,7 @@
 import { ref, watch, computed, onMounted, nextTick } from "vue";
 import { useKnowledgeStore } from "../../stores/knowledge";
 import * as api from "../../api";
+import { renderElementToPdf } from "../../utils/exportPdf";
 
 const store = useKnowledgeStore();
 const title = ref("");
@@ -51,15 +52,36 @@ async function moveToNotebook(nbId: string) {
   await store.moveCurrentNote(nbId);
 }
 
-// 导出 PDF：先保存，确保预览与正文一致，再调用系统打印对话框
+// 导出 PDF：先保存，再把预览区渲染成 PDF 文件保存到 data/exports/
+const exporting = ref(false);
 async function exportPdf() {
+  if (exporting.value) return;
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
   await save();
   await nextTick();
-  window.print();
+
+  const el = document.querySelector(".markdown-body") as HTMLElement | null;
+  if (!el) {
+    alert("未找到预览内容，无法导出");
+    return;
+  }
+
+  exporting.value = true;
+  try {
+    const name = (title.value.trim() || "笔记").replace(/\.pdf$/i, "");
+    const { base64, fileName } = await renderElementToPdf(el, name);
+    const path = await api.savePdf(fileName, base64);
+    if (confirm(`PDF 已导出：\n${path}\n\n是否打开所在文件夹？`)) {
+      await api.revealPath(path);
+    }
+  } catch (e) {
+    alert("导出失败：" + (e as Error)?.message);
+  } finally {
+    exporting.value = false;
+  }
 }
 
 // ========== 图片粘贴 / 拖拽 ==========
@@ -151,7 +173,14 @@ function onDrop(e: DragEvent) {
         <span v-if="isDirty" class="dirty-indicator">● 未保存</span>
         <span v-else-if="lastSaved" class="saved-indicator">✓ 已保存 {{ lastSaved }}</span>
         <button class="action-btn" @click="save" title="保存 (Ctrl+S)">💾</button>
-        <button class="action-btn" @click="exportPdf" title="导出 PDF">📄</button>
+        <button
+          class="action-btn"
+          :disabled="exporting"
+          @click="exportPdf"
+          :title="exporting ? '正在生成 PDF...' : '导出 PDF'"
+        >
+          {{ exporting ? "⏳" : "📄" }}
+        </button>
 
         <!-- 移动到笔记本 -->
         <select
