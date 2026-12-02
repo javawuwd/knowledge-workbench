@@ -297,8 +297,20 @@ pub fn delete_note(db: &Database, id: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn move_note(db: &Database, id: &str, new_notebook_id: &str) -> Result<()> {
-    let now = Utc::now().timestamp();
+// 返回所有未删除笔记的正文，用于统计图片附件引用
+pub fn get_active_note_contents(db: &Database) -> Result<Vec<String>> {
+    let mut stmt = db
+        .conn
+        .prepare("SELECT content FROM notes WHERE is_deleted = 0")?;
+    let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+    let mut contents = Vec::new();
+    for r in rows {
+        contents.push(r?);
+    }
+    Ok(contents)
+}
+
+pub fn move_note(db: &Database, id: &str, new_notebook_id: &str) -> Result<()> {    let now = Utc::now().timestamp();
     db.conn.execute(
         "UPDATE notes SET notebook_id = ?1, updated_at = ?2 WHERE id = ?3",
         params![new_notebook_id, now, id],

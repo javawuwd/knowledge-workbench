@@ -53,6 +53,20 @@ async function handleDeleteNote(note: { id: string; title: string }) {
   if (!confirm(`删除笔记「${note.title || "无标题"}」？`)) return;
   await store.removeNote(note.id);
 }
+
+const cleaning = ref(false);
+async function handleCleanupAssets() {
+  if (!confirm("将删除 data/assets 下没有被任何未删除笔记引用的图片，是否继续？")) return;
+  cleaning.value = true;
+  try {
+    const removed = await store.cleanupOrphanAssets();
+    alert(removed > 0 ? `已清理 ${removed} 个未引用的图片文件` : "没有需要清理的图片");
+  } catch (e) {
+    alert("清理失败：" + (e as Error)?.message);
+  } finally {
+    cleaning.value = false;
+  }
+}
 </script>
 
 <template>
@@ -146,6 +160,12 @@ async function handleDeleteNote(note: { id: string; title: string }) {
         <div v-if="store.allNotes.length === 0" class="empty-list">
           <span>暂无笔记</span>
         </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="cleanup-btn" :disabled="cleaning" @click="handleCleanupAssets">
+          🧹 {{ cleaning ? "清理中..." : "清理未引用图片" }}
+        </button>
       </div>
     </div>
   </aside>
@@ -386,5 +406,34 @@ async function handleDeleteNote(note: { id: string; title: string }) {
   padding: 24px;
   color: var(--text-secondary);
   font-size: 13px;
+}
+
+.sidebar-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.cleanup-btn {
+  width: 100%;
+  padding: 6px 8px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.cleanup-btn:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.cleanup-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>

@@ -373,3 +373,24 @@ export const readAttachment = (relPath: string) => {
   const b64 = demoAttachments.get(relPath);
   return Promise.resolve(b64 ?? "");
 };
+
+// 清理未被任何未删除笔记引用的图片附件，返回删除数量
+export const cleanupOrphanAssets = () => {
+  if (IS_TAURI) {
+    return invoke<number>("cleanup_orphan_assets");
+  }
+  const referenced = new Set<string>();
+  const re = /assets\/([^)\s"'?#<>]+)/g;
+  for (const note of demoNotes) {
+    for (const m of note.content.matchAll(re)) referenced.add(m[1]);
+  }
+  let removed = 0;
+  for (const key of [...demoAttachments.keys()]) {
+    const name = key.slice("assets/".length);
+    if (!referenced.has(name)) {
+      demoAttachments.delete(key);
+      removed++;
+    }
+  }
+  return Promise.resolve(removed);
+};

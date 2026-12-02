@@ -272,3 +272,65 @@ pub fn read_attachment(state: State<'_, AppState>, rel_path: String) -> Result<S
     let data = std::fs::read(&full).map_err(|e| e.to_string())?;
     Ok(base64::engine::general_purpose::STANDARD.encode(&data))
 }
+
+// 从 Markdown 正文里提取所有 assets/xxx 引用（返回文件名部分）
+fn extract_asset_names(content: &str) -> Vec<String> {
+    const NEEDLE: &str = "assets/";
+    let mut names = Vec::new();
+    let mut idx = 0;
+    while let Some(pos) = content[idx..].find(NEEDLE) {
+        let start = idx + pos + NEEDLE.len();
+        let mut end = start;
+        for (i, ch) in content[start..].char_indices() {
+            if ch.is_whitespace()
+                || matches!(ch, ')' | '"' | '\'' | '?' | '#' | '>' | '<' | ']')
+            {
+                break;
+            }
+            end = start + i + ch.len_utf8();
+        }
+        if end > start {
+            names.push(content[start..end].to_string());
+        }
+        idx = end.max(start);
+        if idx >= content.len() {
+            break;
+        }
+    }
+    names
+}
+
+// 清理未被任何未删除笔记引用的图片附件，返回删除的文件数
+#[tauri::command]
+pub fn cleanup_orphan_assets(state: State<'_, AppState>) -> Result<usize, String> {
+    let contents = {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        db::get_active_note_contents(&db).map_err(|e| e.to_string())?
+    };
+
+    let mut referenced = std::collections::HashSet::new();
+    for c in &contents {
+        for name in extract_asset_names(c) {
+            referenced.insert(name);
+        }
+    }
+
+    let assets_dir = state.data_dir.join("assets");
+    if !assets_dir.exists() {
+        return Ok(0);
+    }
+
+    let mut removed = 0usize;
+    for entry in std::fs::read_dir(&assets_dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if !entry.path().is_file() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !referenced.contains(&name) {
+            std::fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}

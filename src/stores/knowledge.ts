@@ -150,6 +150,11 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
     if (currentNote.value?.id === id) currentNote.value = null;
   }
 
+  // 清理未被引用的图片附件，返回删除数量
+  async function cleanupOrphanAssets(): Promise<number> {
+    return api.cleanupOrphanAssets();
+  }
+
   // ========== 图片附件 ==========
   function normSrc(src: string): string {
     let s = src.trim();
@@ -249,5 +254,6 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
     imageCache,
     resolveImage,
     preloadImage,
+    cleanupOrphanAssets,
   };
 });
