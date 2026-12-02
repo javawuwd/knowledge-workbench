@@ -5,6 +5,7 @@ import Sidebar from "./components/Sidebar/Sidebar.vue";
 import Editor from "./components/Editor/Editor.vue";
 import Preview from "./components/Preview/Preview.vue";
 import RuleManager from "./components/Rules/RuleManager.vue";
+import { parseTestItemsYaml } from "./utils/testItemsYaml";
 
 const store = useKnowledgeStore();
 const showRules = ref(false);
@@ -24,6 +25,39 @@ applyTheme(theme.value);
 function toggleTheme() {
   theme.value = theme.value === "dark" ? "light" : "dark";
   applyTheme(theme.value);
+}
+
+// ========== 从 YAML 导入测试项 ==========
+const yamlInput = ref<HTMLInputElement | null>(null);
+
+function pickYaml() {
+  yamlInput.value?.click();
+}
+
+async function onYamlFile(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  try {
+    const parsed = parseTestItemsYaml(await file.text(), file.name);
+    if (parsed.enabledCount === 0) {
+      alert("该 YAML 中没有启用的测试项（test_items 全部为 false）");
+      return;
+    }
+    const skipTip =
+      parsed.skippedCount > 0
+        ? `\n${parsed.skippedCount} 个跳过项不会导入。`
+        : "";
+    const ok = confirm(
+      `检测到 ${parsed.enabledCount} 个启用测试项，将导入到新笔记本「${parsed.notebookName}」。${skipTip}\n\n继续？`
+    );
+    if (!ok) return;
+    await store.importTestItems(parsed);
+    alert(`导入成功：${parsed.enabledCount} 个测试项`);
+  } catch (err) {
+    alert("导入失败：" + (err as Error)?.message);
+  }
 }
 
 onMounted(async () => {
@@ -63,6 +97,16 @@ onMounted(() => {
         <button class="icon-btn" @click="showRules = !showRules" title="规则设置 (Ctrl+,)">
           ⚙️
         </button>
+        <button class="icon-btn" @click="pickYaml" title="从 YAML 导入测试项">
+          📥
+        </button>
+        <input
+          ref="yamlInput"
+          type="file"
+          accept=".yaml,.yml"
+          class="hidden-file"
+          @change="onYamlFile"
+        />
       </div>
       <div class="toolbar-center">
         <input
@@ -153,6 +197,10 @@ onMounted(() => {
 .icon-btn:hover {
   background: var(--bg-tertiary);
   color: var(--text-primary);
+}
+
+.hidden-file {
+  display: none;
 }
 
 .toolbar-center {

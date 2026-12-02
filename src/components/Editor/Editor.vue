@@ -51,6 +51,17 @@ async function moveToNotebook(nbId: string) {
   await store.moveCurrentNote(nbId);
 }
 
+// 导出 PDF：先保存，确保预览与正文一致，再调用系统打印对话框
+async function exportPdf() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  await save();
+  await nextTick();
+  window.print();
+}
+
 // ========== 图片粘贴 / 拖拽 ==========
 function readFileAsDataURL(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -140,6 +151,7 @@ function onDrop(e: DragEvent) {
         <span v-if="isDirty" class="dirty-indicator">● 未保存</span>
         <span v-else-if="lastSaved" class="saved-indicator">✓ 已保存 {{ lastSaved }}</span>
         <button class="action-btn" @click="save" title="保存 (Ctrl+S)">💾</button>
+        <button class="action-btn" @click="exportPdf" title="导出 PDF">📄</button>
 
         <!-- 移动到笔记本 -->
         <select

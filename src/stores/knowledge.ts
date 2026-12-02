@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed, watch } from "vue";
 import type { Notebook, Note, ClassifyRule, ClassifyResult } from "../types";
+import type { TestItemsImport } from "../utils/testItemsYaml";
 import * as api from "../api";
 
 export const useKnowledgeStore = defineStore("knowledge", () => {
@@ -155,6 +156,22 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
     return api.cleanupOrphanAssets();
   }
 
+  // 从 YAML 解析结果导入：新建笔记本 + 一条汇总笔记
+  async function importTestItems(parsed: TestItemsImport) {
+    const nb = await api.createNotebook(parsed.notebookName);
+    notebooks.value.push(nb);
+    const note = await api.createNote({
+      notebook_id: nb.id,
+      title: parsed.title,
+      content: parsed.content,
+    });
+    notes.value.unshift(note);
+    searchQuery.value = "";
+    selectedNotebookId.value = nb.id;
+    currentNote.value = note;
+    return note;
+  }
+
   // ========== 图片附件 ==========
   function normSrc(src: string): string {
     let s = src.trim();
@@ -255,5 +272,6 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
     resolveImage,
     preloadImage,
     cleanupOrphanAssets,
+    importTestItems,
   };
 });

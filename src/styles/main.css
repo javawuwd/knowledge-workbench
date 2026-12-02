@@ -65,3 +65,67 @@ body {
 button {
   font-family: inherit;
 }
+
+/* ========== 打印 / 导出 PDF ========== */
+@media print {
+  @page {
+    margin: 15mm;
+  }
+
+  /* 打印时强制使用浅色配色，避免暗色主题打出黑底 */
+  :root,
+  [data-theme="dark"],
+  [data-theme="light"] {
+    --bg-primary: #ffffff;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #f2f3f5;
+    --text-primary: #000000;
+    --text-secondary: #444444;
+    --border: #cccccc;
+  }
+
+  html,
+  body,
+  #app {
+    height: auto;
+    overflow: visible;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  /* 只保留预览区域 */
+  .toolbar,
+  .sidebar,
+  .editor,
+  .preview-header,
+  .modal-overlay {
+    display: none !important;
+  }
+
+  .main-content {
+    display: block !important;
+    overflow: visible;
+  }
+
+  .preview {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .markdown-body {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .markdown-body pre,
+  .markdown-body code {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .markdown-body pre {
+    border: 1px solid #ddd;
+  }
+}
