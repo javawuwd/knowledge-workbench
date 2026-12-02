@@ -386,10 +386,14 @@ pub fn reveal_path(state: State<'_, AppState>, path: String) -> Result<(), Strin
     }
 
     #[cfg(target_os = "windows")]
-    std::process::Command::new("explorer")
-        .arg(format!("/select,{}", full.display()))
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    {
+        use std::os::windows::process::CommandExt;
+        // explorer 不按常规命令行规则解析，必须原样传入 /select,"<path>"
+        std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{}\"", full.display()))
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
 
     #[cfg(target_os = "macos")]
     std::process::Command::new("open")

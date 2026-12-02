@@ -4,9 +4,14 @@ export interface PdfResult {
   fileName: string;
 }
 
+const PAGE_WIDTH_MM = 210;
+const PAGE_HEIGHT_MM = 297;
+const MARGIN_MM = 14;
+
 /**
- * 把预览区元素渲染成 A4 的 PDF。
- * 通过临时切换到亮色主题，避免暗色主题下导出成黑底。
+ * 把预览区内容渲染成 A4 的 PDF。
+ * 关键点：把内容克隆到固定宽度的离屏容器里（按 A4 版心的 96dpi 像素宽度），
+ * 这样字号与打印文档一致，不会被放大。
  * html2canvas / jspdf 按需加载，不拖慢应用启动。
  */
 export async function renderElementToPdf(
@@ -18,35 +23,61 @@ export async function renderElementToPdf(
     import("jspdf"),
   ]);
 
+  const contentWidthMm = PAGE_WIDTH_MM - MARGIN_MM * 2;
+  const contentHeightMm = PAGE_HEIGHT_MM - MARGIN_MM * 2;
+  // A4 版心在 96dpi 下的像素宽度（1mm ≈ 3.7795px）
+  const contentWidthPx = Math.round((contentWidthMm * 96) / 25.4);
+
+  // 暗色主题下导出会变成黑底，临时切到亮色
   const root = document.documentElement;
   const prevTheme = root.dataset.theme;
   root.dataset.theme = "light";
 
+  // 克隆到离屏容器：固定版心宽度、去掉高度限制
+  const holder = document.createElement("div");
+  holder.style.cssText = [
+    "position:fixed",
+    "left:-10000px",
+    "top:0",
+    `width:${contentWidthPx}px`,
+    "background:#ffffff",
+    "padding:0",
+    "margin:0",
+    "z-index:-1",
+  ].join(";");
+
+  const clone = el.cloneNode(true) as HTMLElement;
+  clone.style.flex = "none";
+  clone.style.height = "auto";
+  clone.style.maxHeight = "none";
+  clone.style.overflow = "visible";
+  clone.style.padding = "0";
+  clone.style.background = "#ffffff";
+  holder.appendChild(clone);
+  document.body.appendChild(holder);
+
   let canvas: HTMLCanvasElement;
   try {
-    canvas = await html2canvas(el, {
+    canvas = await html2canvas(clone, {
       backgroundColor: "#ffffff",
       scale: 2,
       useCORS: true,
       logging: false,
-      windowWidth: el.scrollWidth,
-      windowHeight: el.scrollHeight,
+      width: contentWidthPx,
+      windowWidth: contentWidthPx,
+      scrollX: 0,
+      scrollY: 0,
     });
   } finally {
+    holder.remove();
     if (prevTheme) root.dataset.theme = prevTheme;
     else delete root.dataset.theme;
   }
 
   const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
-  const pageWidth = pdf.internal.pageSize.getWidth();
-  const pageHeight = pdf.internal.pageSize.getHeight();
-  const margin = 12;
-  const contentWidth = pageWidth - margin * 2;
-  const contentHeight = pageHeight - margin * 2;
-
-  // 每页对应源图的高度（像素）
-  const pxPerMm = canvas.width / contentWidth;
-  const sliceHeight = Math.max(1, Math.floor(contentHeight * pxPerMm));
+  // 每页内容区对应的源图像素高度
+  const pxPerMm = canvas.width / contentWidthMm;
+  const sliceHeight = Math.max(1, Math.floor(contentHeightMm * pxPerMm));
 
   let offsetY = 0;
   let pageIndex = 0;
@@ -65,10 +96,10 @@ export async function renderElementToPdf(
     pdf.addImage(
       slice.toDataURL("image/jpeg", 0.92),
       "JPEG",
-      margin,
-      margin,
-      contentWidth,
-      (h * contentWidth) / canvas.width
+      MARGIN_MM,
+      MARGIN_MM,
+      contentWidthMm,
+      (h * contentWidthMm) / canvas.width
     );
 
     offsetY += h;

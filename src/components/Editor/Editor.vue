@@ -75,7 +75,11 @@ async function exportPdf() {
     const { base64, fileName } = await renderElementToPdf(el, name);
     const path = await api.savePdf(fileName, base64);
     if (confirm(`PDF 已导出：\n${path}\n\n是否打开所在文件夹？`)) {
-      await api.revealPath(path);
+      try {
+        await api.revealPath(path);
+      } catch (e) {
+        alert("打开文件夹失败：" + (e as Error)?.message);
+      }
     }
   } catch (e) {
     alert("导出失败：" + (e as Error)?.message);
