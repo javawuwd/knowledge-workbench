@@ -1,4 +1,5 @@
-:root {
+:root,
+[data-theme="dark"] {
   --bg-primary: #1a1a2e;
   --bg-secondary: #16213e;
   --bg-tertiary: #0f3460;
@@ -9,6 +10,19 @@
   --border: #2a2a4a;
   --success: #4ade80;
   --warning: #fbbf24;
+}
+
+[data-theme="light"] {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5f6f8;
+  --bg-tertiary: #ebedf0;
+  --text-primary: #1f2328;
+  --text-secondary: #656d76;
+  --accent: #d93b56;
+  --accent-hover: #e94560;
+  --border: #d9dde3;
+  --success: #15803d;
+  --warning: #b45309;
 }
 
 * {
@@ -29,6 +43,7 @@ body {
   background: var(--bg-primary);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s, color 0.2s;
 }
 
 /* 滚动条 */

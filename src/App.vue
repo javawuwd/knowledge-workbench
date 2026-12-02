@@ -9,6 +9,23 @@ import RuleManager from "./components/Rules/RuleManager.vue";
 const store = useKnowledgeStore();
 const showRules = ref(false);
 
+// ========== 明暗主题 ==========
+type Theme = "dark" | "light";
+const THEME_KEY = "kw-theme";
+const theme = ref<Theme>((localStorage.getItem(THEME_KEY) as Theme) || "dark");
+
+function applyTheme(t: Theme) {
+  document.documentElement.dataset.theme = t;
+  localStorage.setItem(THEME_KEY, t);
+}
+
+applyTheme(theme.value);
+
+function toggleTheme() {
+  theme.value = theme.value === "dark" ? "light" : "dark";
+  applyTheme(theme.value);
+}
+
 onMounted(async () => {
   await store.loadAll();
 });
@@ -59,6 +76,13 @@ onMounted(() => {
         <span class="status">
           {{ store.notes.length }} 条笔记 · {{ store.rules.filter(r => r.enabled).length }} 条启用规则
         </span>
+        <button
+          class="icon-btn"
+          :title="theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'"
+          @click="toggleTheme"
+        >
+          {{ theme === "dark" ? "☀️" : "🌙" }}
+        </button>
       </div>
     </header>
 
@@ -160,6 +184,12 @@ onMounted(() => {
 .status {
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .main-content {
