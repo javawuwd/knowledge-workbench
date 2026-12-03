@@ -186,16 +186,19 @@ function onDrop(e: DragEvent) {
           {{ exporting ? "⏳" : "📄" }}
         </button>
 
-        <!-- 移动到笔记本 -->
-        <select
-          class="notebook-select"
-          :value="store.currentNote?.notebook_id"
-          @change="moveToNotebook(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="nb in store.notebooks" :key="nb.id" :value="nb.id">
-            📁 {{ nb.name }}
-          </option>
-        </select>
+        <!-- 所属笔记本（切换即移动笔记） -->
+        <label class="notebook-picker" title="所属笔记本，切换后会移动到该笔记本">
+          <span class="notebook-label">所属</span>
+          <select
+            class="notebook-select"
+            :value="store.currentNote?.notebook_id"
+            @change="moveToNotebook(($event.target as HTMLSelectElement).value)"
+          >
+            <option v-for="nb in store.notebooks" :key="nb.id" :value="nb.id">
+              📁 {{ nb.name }}
+            </option>
+          </select>
+        </label>
 
         <button
           class="action-btn danger"
@@ -327,11 +330,29 @@ function onDrop(e: DragEvent) {
   background: rgba(233, 69, 96, 0.2);
 }
 
-.notebook-select {
-  padding: 6px 10px;
+.notebook-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
   border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.notebook-label {
+  white-space: nowrap;
+}
+
+.notebook-select {
+  padding: 6px 4px 6px 0;
+  background: transparent;
+  border: none;
+  outline: none;
   color: var(--text-primary);
   font-size: 13px;
   cursor: pointer;
