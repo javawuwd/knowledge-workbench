@@ -69,6 +69,31 @@ pub mod schema {
         CREATE INDEX IF NOT EXISTS idx_rules_priority ON classify_rules(priority DESC);
         CREATE INDEX IF NOT EXISTS idx_items_deleted ON items(is_deleted);
         CREATE INDEX IF NOT EXISTS idx_item_logs_item ON item_logs(item_id, at DESC);
+
+        CREATE TABLE IF NOT EXISTS tasks (
+            id          TEXT PRIMARY KEY,
+            title       TEXT NOT NULL,
+            note        TEXT NOT NULL DEFAULT '',
+            priority    INTEGER NOT NULL DEFAULT 1,
+            due_at      INTEGER,
+            done        INTEGER NOT NULL DEFAULT 0,
+            done_at     INTEGER,
+            tags        TEXT NOT NULL DEFAULT '',
+            created_at  INTEGER NOT NULL,
+            updated_at  INTEGER NOT NULL,
+            is_deleted  INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS task_subtasks (
+            id          TEXT PRIMARY KEY,
+            task_id     TEXT NOT NULL REFERENCES tasks(id),
+            title       TEXT NOT NULL,
+            done        INTEGER NOT NULL DEFAULT 0,
+            sort_order  INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_tasks_deleted ON tasks(is_deleted);
+        CREATE INDEX IF NOT EXISTS idx_subtasks_task ON task_subtasks(task_id, sort_order);
     "#;
 }
 
@@ -201,6 +226,33 @@ pub struct ItemLog {
     pub location: String,
     pub note: String,
     pub at: i64,
+}
+
+// ========== 个人任务 ==========
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Subtask {
+    pub id: String,
+    pub task_id: String,
+    pub title: String,
+    pub done: bool,
+    pub sort_order: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Task {
+    pub id: String,
+    pub title: String,
+    pub note: String,
+    /// 0 低 / 1 中 / 2 高
+    pub priority: i32,
+    pub due_at: Option<i64>,
+    pub done: bool,
+    pub done_at: Option<i64>,
+    pub tags: Vec<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub subtasks: Vec<Subtask>,
 }
 
 // ========== Notebook CRUD ==========
@@ -832,4 +884,181 @@ pub fn get_active_item_photos(db: &Database) -> Result<Vec<String>> {
         photos.push(r?);
     }
     Ok(photos)
+}
+
+// ========== 任务 CRUD ==========
+
+fn split_tags(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+fn join_tags(tags: &[String]) -> String {
+    tags.iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn get_subtasks(db: &Database, task_id: &str) -> Result<Vec<Subtask>> {
+    let mut stmt = db.conn.prepare(
+        "SELECT id, task_id, title, done, sort_order FROM task_subtasks WHERE task_id = ?1 ORDER BY sort_order, title",
+    )?;
+    let rows = stmt
+        .query_map(params![task_id], |row| {
+            Ok(Subtask {
+                id: row.get(0)?,
+                task_id: row.get(1)?,
+                title: row.get(2)?,
+                done: row.get::<_, i32>(3)? == 1,
+                sort_order: row.get(4)?,
+            })
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+pub fn get_tasks(db: &Database) -> Result<Vec<Task>> {
+    let mut stmt = db.conn.prepare(
+        "SELECT id, title, note, priority, due_at, done, done_at, tags, created_at, updated_at FROM tasks WHERE is_deleted = 0 ORDER BY done ASC, (due_at IS NULL) ASC, due_at ASC, priority DESC, created_at DESC",
+    )?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i32>(3)?,
+                row.get::<_, Option<i64>>(4)?,
+                row.get::<_, i32>(5)? == 1,
+                row.get::<_, Option<i64>>(6)?,
+                row.get::<_, String>(7)?,
+                row.get::<_, i64>(8)?,
+                row.get::<_, i64>(9)?,
+            ))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+
+    let mut tasks = Vec::new();
+    for (id, title, note, priority, due_at, done, done_at, tags, created_at, updated_at) in rows
+    {
+        let subtasks = get_subtasks(db, &id)?;
+        tasks.push(Task {
+            id,
+            title,
+            note,
+            priority,
+            due_at,
+            done,
+            done_at,
+            tags: split_tags(&tags),
+            created_at,
+            updated_at,
+            subtasks,
+        });
+    }
+    Ok(tasks)
+}
+
+pub fn create_task(
+    db: &Database,
+    title: &str,
+    note: &str,
+    priority: i32,
+    due_at: Option<i64>,
+    tags: &[String],
+) -> Result<Task> {
+    let now = Utc::now().timestamp();
+    let id = uuid::Uuid::new_v4().to_string();
+    let tags_raw = join_tags(tags);
+    db.conn.execute(
+        "INSERT INTO tasks (id, title, note, priority, due_at, done, tags, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?7)",
+        params![id, title, note, priority, due_at, tags_raw, now],
+    )?;
+    Ok(Task {
+        id,
+        title: title.to_string(),
+        note: note.to_string(),
+        priority,
+        due_at,
+        done: false,
+        done_at: None,
+        tags: tags.to_vec(),
+        created_at: now,
+        updated_at: now,
+        subtasks: vec![],
+    })
+}
+
+pub fn update_task(
+    db: &Database,
+    id: &str,
+    title: &str,
+    note: &str,
+    priority: i32,
+    due_at: Option<i64>,
+    tags: &[String],
+) -> Result<()> {
+    let now = Utc::now().timestamp();
+    let tags_raw = join_tags(tags);
+    db.conn.execute(
+        "UPDATE tasks SET title = ?1, note = ?2, priority = ?3, due_at = ?4, tags = ?5, updated_at = ?6 WHERE id = ?7",
+        params![title, note, priority, due_at, tags_raw, now, id],
+    )?;
+    Ok(())
+}
+
+pub fn set_task_done(db: &Database, id: &str, done: bool) -> Result<()> {
+    let now = Utc::now().timestamp();
+    let done_at: Option<i64> = if done { Some(now) } else { None };
+    db.conn.execute(
+        "UPDATE tasks SET done = ?1, done_at = ?2, updated_at = ?3 WHERE id = ?4",
+        params![done as i32, done_at, now, id],
+    )?;
+    Ok(())
+}
+
+pub fn delete_task(db: &Database, id: &str) -> Result<()> {
+    db.conn.execute(
+        "UPDATE tasks SET is_deleted = 1 WHERE id = ?1",
+        params![id],
+    )?;
+    Ok(())
+}
+
+pub fn add_subtask(db: &Database, task_id: &str, title: &str) -> Result<Subtask> {
+    let next: i32 = db.conn.query_row(
+        "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM task_subtasks WHERE task_id = ?1",
+        params![task_id],
+        |row| row.get(0),
+    )?;
+    let id = uuid::Uuid::new_v4().to_string();
+    db.conn.execute(
+        "INSERT INTO task_subtasks (id, task_id, title, done, sort_order) VALUES (?1, ?2, ?3, 0, ?4)",
+        params![id, task_id, title, next],
+    )?;
+    Ok(Subtask {
+        id,
+        task_id: task_id.to_string(),
+        title: title.to_string(),
+        done: false,
+        sort_order: next,
+    })
+}
+
+pub fn set_subtask_done(db: &Database, id: &str, done: bool) -> Result<()> {
+    db.conn.execute(
+        "UPDATE task_subtasks SET done = ?1 WHERE id = ?2",
+        params![done as i32, id],
+    )?;
+    Ok(())
+}
+
+pub fn delete_subtask(db: &Database, id: &str) -> Result<()> {
+    db.conn
+        .execute("DELETE FROM task_subtasks WHERE id = ?1", params![id])?;
+    Ok(())
 }

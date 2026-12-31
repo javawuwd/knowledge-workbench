@@ -131,3 +131,36 @@ export interface ItemLogPayload {
   note?: string;
   at?: number;
 }
+
+// ========== 个人任务 ==========
+
+export interface Subtask {
+  id: string;
+  task_id: string;
+  title: string;
+  done: boolean;
+  sort_order: number;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  note: string;
+  /** 0 低 / 1 中 / 2 高 */
+  priority: number;
+  due_at: number | null;
+  done: boolean;
+  done_at: number | null;
+  tags: string[];
+  created_at: number;
+  updated_at: number;
+  subtasks: Subtask[];
+}
+
+export interface TaskPayload {
+  title: string;
+  note?: string;
+  priority?: number;
+  due_at?: number | null;
+  tags?: string[];
+}

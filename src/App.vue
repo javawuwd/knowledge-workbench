@@ -6,24 +6,25 @@ import Editor from "./components/Editor/Editor.vue";
 import Preview from "./components/Preview/Preview.vue";
 import RuleManager from "./components/Rules/RuleManager.vue";
 import ItemsView from "./components/Items/ItemsView.vue";
+import TasksView from "./components/Tasks/TasksView.vue";
 import { parseTestItemsYaml } from "./utils/testItemsYaml";
 
 const store = useKnowledgeStore();
 const showRules = ref(false);
 
 // ========== 顶部视图切换 ==========
-type View = "notes" | "items";
-const view = ref<View>((localStorage.getItem("kw-view") as View) || "notes");
+type View = "notes" | "items" | "tasks";
+const view = ref<View>((localStorage.getItem("pw-view") as View) || "notes");
 
 function switchView(v: View) {
   view.value = v;
-  localStorage.setItem("kw-view", v);
+  localStorage.setItem("pw-view", v);
 }
 
 // ========== 明暗主题 ==========
 type Theme = "dark" | "light";
-const THEME_KEY = "kw-theme";
-const theme = ref<Theme>((localStorage.getItem(THEME_KEY) as Theme) || "dark");
+const THEME_KEY = "pw-theme";
+const theme = ref<Theme>((localStorage.getItem(THEME_KEY) as Theme) || "light");
 
 function applyTheme(t: Theme) {
   document.documentElement.dataset.theme = t;
@@ -103,7 +104,7 @@ onMounted(() => {
     <!-- 顶部工具栏 -->
     <header class="toolbar">
       <div class="toolbar-left">
-        <span class="logo">📚 知识工作台</span>
+        <span class="logo">🗂 个人工作台</span>
         <div class="view-tabs">
           <button
             class="view-tab"
@@ -118,6 +119,13 @@ onMounted(() => {
             @click="switchView('items')"
           >
             📦 物品
+          </button>
+          <button
+            class="view-tab"
+            :class="{ active: view === 'tasks' }"
+            @click="switchView('tasks')"
+          >
+            ✅ 任务
           </button>
         </div>
         <template v-if="view === 'notes'">
@@ -160,6 +168,7 @@ onMounted(() => {
     </header>
 
     <ItemsView v-if="view === 'items'" />
+    <TasksView v-else-if="view === 'tasks'" />
 
     <div v-else class="main-content">
       <Sidebar />

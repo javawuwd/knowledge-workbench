@@ -69,6 +69,15 @@ pub fn run() {
             commands::delete_item,
             commands::get_item_logs,
             commands::add_item_log,
+            // 个人任务
+            commands::get_tasks,
+            commands::create_task,
+            commands::update_task,
+            commands::set_task_done,
+            commands::delete_task,
+            commands::add_subtask,
+            commands::set_subtask_done,
+            commands::delete_subtask,
             // 系统
             commands::get_data_dir,
             commands::open_data_dir,

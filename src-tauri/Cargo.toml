@@ -1,12 +1,12 @@
 [package]
-name = "knowledge-workbench"
+name = "personal-workbench"
 version = "0.1.0"
-description = "Personal Knowledge Workbench with auto-classification"
+description = "Personal Workbench: notes, items and tasks"
 authors = ["you"]
 edition = "2021"
 
 [lib]
-name = "knowledge_workbench_lib"
+name = "personal_workbench_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

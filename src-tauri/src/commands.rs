@@ -295,6 +295,105 @@ pub fn add_item_log(
     .map_err(|e| e.to_string())
 }
 
+// ========== 个人任务命令 ==========
+
+#[derive(Debug, Deserialize)]
+pub struct TaskPayload {
+    pub title: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default = "default_task_priority")]
+    pub priority: i32,
+    #[serde(default)]
+    pub due_at: Option<i64>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+fn default_task_priority() -> i32 {
+    1
+}
+
+#[tauri::command]
+pub fn get_tasks(state: State<'_, AppState>) -> Result<Vec<db::Task>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::get_tasks(&db).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn create_task(payload: TaskPayload, state: State<'_, AppState>) -> Result<db::Task, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::create_task(
+        &db,
+        &payload.title,
+        &payload.note,
+        payload.priority,
+        payload.due_at,
+        &payload.tags,
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_task(
+    id: String,
+    payload: TaskPayload,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::update_task(
+        &db,
+        &id,
+        &payload.title,
+        &payload.note,
+        payload.priority,
+        payload.due_at,
+        &payload.tags,
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_task_done(id: String, done: bool, state: State<'_, AppState>) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::set_task_done(&db, &id, done).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_task(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::delete_task(&db, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn add_subtask(
+    task_id: String,
+    title: String,
+    state: State<'_, AppState>,
+) -> Result<db::Subtask, String> {
+    if title.trim().is_empty() {
+        return Err("子任务内容不能为空".into());
+    }
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::add_subtask(&db, &task_id, title.trim()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_subtask_done(
+    id: String,
+    done: bool,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::set_subtask_done(&db, &id, done).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_subtask(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::delete_subtask(&db, &id).map_err(|e| e.to_string())
+}
+
 // ========== 系统命令 ==========
 
 #[tauri::command]

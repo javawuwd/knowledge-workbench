@@ -11,6 +11,9 @@ import type {
   ItemLog,
   ItemPayload,
   ItemLogPayload,
+  Task,
+  Subtask,
+  TaskPayload,
 } from "../types";
 
 // ============================================================
@@ -325,6 +328,75 @@ function withState(item: Item): Item {
   return { ...item, ...demoItemState(item.id, item.updated_at) };
 }
 
+// 演示模式下的任务数据
+const demoTasks: Task[] = [
+  {
+    id: "task-1",
+    title: "整理 Q4 硬件测试报告",
+    note: "汇总三块板子的温升与 DDR 压测数据",
+    priority: 2,
+    due_at: now() - DAY * 3,
+    done: false,
+    done_at: null,
+    tags: ["工作", "报告"],
+    created_at: now() - DAY * 10,
+    updated_at: now() - DAY * 3,
+    subtasks: [
+      { id: "st-1", task_id: "task-1", title: "导出温升曲线", done: true, sort_order: 0 },
+      { id: "st-2", task_id: "task-1", title: "补充 DDR 压测结论", done: true, sort_order: 1 },
+      { id: "st-3", task_id: "task-1", title: "发给项目经理评审", done: false, sort_order: 2 },
+    ],
+  },
+  {
+    id: "task-2",
+    title: "买防潮箱除湿卡",
+    note: "",
+    priority: 1,
+    due_at: now(),
+    done: false,
+    done_at: null,
+    tags: ["生活"],
+    created_at: now() - DAY * 2,
+    updated_at: now() - DAY * 2,
+    subtasks: [
+      { id: "st-4", task_id: "task-2", title: "对比两家店铺价格", done: false, sort_order: 0 },
+    ],
+  },
+  {
+    id: "task-3",
+    title: "学习 Rust 所有权与借用",
+    note: "配合官方 Book 第 4 章",
+    priority: 0,
+    due_at: null,
+    done: false,
+    done_at: null,
+    tags: ["学习", "Rust"],
+    created_at: now() - DAY * 6,
+    updated_at: now() - DAY,
+    subtasks: [
+      { id: "st-5", task_id: "task-3", title: "读完第 4 章", done: true, sort_order: 0 },
+      { id: "st-6", task_id: "task-3", title: "写 3 段示例代码", done: false, sort_order: 1 },
+    ],
+  },
+  {
+    id: "task-4",
+    title: "预约年度体检",
+    note: "",
+    priority: 1,
+    due_at: now() - DAY * 5,
+    done: true,
+    done_at: now() - DAY * 4,
+    tags: ["生活", "健康"],
+    created_at: now() - DAY * 12,
+    updated_at: now() - DAY * 4,
+    subtasks: [],
+  },
+];
+
+function demoFindTask(id: string) {
+  return demoTasks.find((t) => t.id === id);
+}
+
 // ============================================================
 // 统一导出
 // ============================================================
@@ -555,6 +627,98 @@ export const addItemLog = (payload: ItemLogPayload) => {
     item.updated_at = ts;
   }
   return Promise.resolve(log);
+};
+
+// ========== 个人任务 ==========
+export const getTasks = () => {
+  if (IS_TAURI) return invoke<Task[]>("get_tasks");
+  return Promise.resolve(
+    demoTasks.map((t) => ({ ...t, subtasks: t.subtasks.map((s) => ({ ...s })) }))
+  );
+};
+
+export const createTask = (payload: TaskPayload) => {
+  if (IS_TAURI) return invoke<Task>("create_task", { payload });
+  const ts = now();
+  const task: Task = {
+    id: `task-${Date.now()}`,
+    title: payload.title,
+    note: payload.note ?? "",
+    priority: payload.priority ?? 1,
+    due_at: payload.due_at ?? null,
+    done: false,
+    done_at: null,
+    tags: payload.tags ?? [],
+    created_at: ts,
+    updated_at: ts,
+    subtasks: [],
+  };
+  demoTasks.unshift(task);
+  return Promise.resolve(task);
+};
+
+export const updateTask = (id: string, payload: TaskPayload) => {
+  if (IS_TAURI) return invoke<void>("update_task", { id, payload });
+  const task = demoFindTask(id);
+  if (task) {
+    task.title = payload.title;
+    task.note = payload.note ?? "";
+    task.priority = payload.priority ?? 1;
+    task.due_at = payload.due_at ?? null;
+    task.tags = payload.tags ?? [];
+    task.updated_at = now();
+  }
+  return Promise.resolve();
+};
+
+export const setTaskDone = (id: string, done: boolean) => {
+  if (IS_TAURI) return invoke<void>("set_task_done", { id, done });
+  const task = demoFindTask(id);
+  if (task) {
+    task.done = done;
+    task.done_at = done ? now() : null;
+    task.updated_at = now();
+  }
+  return Promise.resolve();
+};
+
+export const deleteTask = (id: string) => {
+  if (IS_TAURI) return invoke<void>("delete_task", { id });
+  const i = demoTasks.findIndex((t) => t.id === id);
+  if (i >= 0) demoTasks.splice(i, 1);
+  return Promise.resolve();
+};
+
+export const addSubtask = (taskId: string, title: string) => {
+  if (IS_TAURI) return invoke<Subtask>("add_subtask", { taskId, title });
+  const task = demoFindTask(taskId);
+  const sub: Subtask = {
+    id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    task_id: taskId,
+    title,
+    done: false,
+    sort_order: task ? task.subtasks.length : 0,
+  };
+  task?.subtasks.push(sub);
+  return Promise.resolve(sub);
+};
+
+export const setSubtaskDone = (id: string, done: boolean) => {
+  if (IS_TAURI) return invoke<void>("set_subtask_done", { id, done });
+  for (const task of demoTasks) {
+    const sub = task.subtasks.find((s) => s.id === id);
+    if (sub) sub.done = done;
+  }
+  return Promise.resolve();
+};
+
+export const deleteSubtask = (id: string) => {
+  if (IS_TAURI) return invoke<void>("delete_subtask", { id });
+  for (const task of demoTasks) {
+    const i = task.subtasks.findIndex((s) => s.id === id);
+    if (i >= 0) task.subtasks.splice(i, 1);
+  }
+  return Promise.resolve();
 };
 
 // ========== 系统 ==========

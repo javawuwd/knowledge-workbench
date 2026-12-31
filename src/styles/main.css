@@ -1,28 +1,28 @@
 :root,
-[data-theme="dark"] {
-  --bg-primary: #1a1a2e;
-  --bg-secondary: #16213e;
-  --bg-tertiary: #0f3460;
-  --text-primary: #e8e8e8;
-  --text-secondary: #a0a0a0;
-  --accent: #e94560;
-  --accent-hover: #ff6b81;
-  --border: #2a2a4a;
-  --success: #4ade80;
-  --warning: #fbbf24;
-}
-
 [data-theme="light"] {
   --bg-primary: #ffffff;
-  --bg-secondary: #f5f6f8;
-  --bg-tertiary: #ebedf0;
-  --text-primary: #1f2328;
-  --text-secondary: #656d76;
-  --accent: #d93b56;
-  --accent-hover: #e94560;
-  --border: #d9dde3;
+  --bg-secondary: #f7f9fb;
+  --bg-tertiary: #eef2f6;
+  --text-primary: #1c2430;
+  --text-secondary: #5b6675;
+  --accent: #0f9d8f;
+  --accent-hover: #0b8074;
+  --border: #e2e8f0;
   --success: #15803d;
   --warning: #b45309;
+}
+
+[data-theme="dark"] {
+  --bg-primary: #1f2329;
+  --bg-secondary: #272c34;
+  --bg-tertiary: #313842;
+  --text-primary: #e6e9ed;
+  --text-secondary: #a3adba;
+  --accent: #2ec4b6;
+  --accent-hover: #4ad6c9;
+  --border: #3a424d;
+  --success: #4ade80;
+  --warning: #fbbf24;
 }
 
 * {
