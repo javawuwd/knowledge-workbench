@@ -7,6 +7,8 @@ import { renderElementToPdf } from "../../utils/exportPdf";
 import ItemDetail from "./ItemDetail.vue";
 import ItemFormModal from "./ItemFormModal.vue";
 import ItemActionModal from "./ItemActionModal.vue";
+import ContextMenu from "../ui/ContextMenu.vue";
+import ConfirmDialog from "../ui/ConfirmDialog.vue";
 import {
   OVERDUE_DAYS,
   STATUS_LABELS,
@@ -33,6 +35,50 @@ const editingItem = ref<Item | null>(null);
 
 const actionTarget = ref<Item | null>(null);
 const actionKind = ref<ItemAction>("borrow");
+
+// 右键菜单 / 删除确认
+const itemMenu = ref<{ x: number; y: number; item: Item } | null>(null);
+const pendingDelete = ref<Item | null>(null);
+
+const menuItems = [
+  { icon: "📤", label: "记录借出" },
+  { icon: "✏️", label: "编辑物品" },
+  { icon: "🗑", label: "删除物品", danger: true },
+];
+
+function openItemMenu(e: MouseEvent, item: Item) {
+  selectedId.value = item.id;
+  itemMenu.value = { x: e.clientX, y: e.clientY, item };
+}
+
+function onMenuSelect(index: number) {
+  const target = itemMenu.value?.item;
+  itemMenu.value = null;
+  if (!target) return;
+  if (index === 0) {
+    actionKind.value = "borrow";
+    actionTarget.value = target;
+  } else if (index === 1) {
+    editingItem.value = target;
+    showForm.value = true;
+  } else {
+    pendingDelete.value = target;
+  }
+}
+
+async function confirmDeleteItem() {
+  const item = pendingDelete.value;
+  pendingDelete.value = null;
+  if (!item) return;
+  try {
+    await api.deleteItem(item.id);
+    if (selectedId.value === item.id) selectedId.value = null;
+    await loadItems(false);
+    await loadLogs();
+  } catch (e) {
+    alert("删除失败：" + (e as Error)?.message);
+  }
+}
 
 const selected = computed(
   () => items.value.find((i) => i.id === selectedId.value) ?? null
@@ -145,18 +191,8 @@ async function onLogSaved() {
   await loadLogs();
 }
 
-async function removeItem() {
-  const item = selected.value;
-  if (!item) return;
-  if (!confirm(`确定删除「${item.name}」？流转记录会一并隐藏。`)) return;
-  try {
-    await api.deleteItem(item.id);
-    selectedId.value = null;
-    await loadItems(false);
-    await loadLogs();
-  } catch (e) {
-    alert("删除失败：" + (e as Error)?.message);
-  }
+function removeItem() {
+  if (selected.value) pendingDelete.value = selected.value;
 }
 
 // ========== 导出台账 ==========
@@ -322,6 +358,7 @@ onMounted(async () => {
           class="item-card"
           :class="{ active: item.id === selectedId, overdue: overdueDays(item) > 0 }"
           @click="select(item)"
+          @contextmenu.prevent="openItemMenu($event, item)"
         >
           <div class="thumb">
             <img v-if="thumb(item)" :src="thumb(item)" alt="" />
@@ -357,6 +394,7 @@ onMounted(async () => {
               class="item-card gifted"
               :class="{ active: item.id === selectedId }"
               @click="select(item)"
+              @contextmenu.prevent="openItemMenu($event, item)"
             >
               <div class="thumb">
                 <img v-if="thumb(item)" :src="thumb(item)" alt="" />
@@ -401,6 +439,25 @@ onMounted(async () => {
       :initial-action="actionKind"
       @close="actionTarget = null"
       @saved="onLogSaved"
+    />
+
+    <ContextMenu
+      v-if="itemMenu"
+      :x="itemMenu.x"
+      :y="itemMenu.y"
+      :items="menuItems"
+      @select="onMenuSelect"
+      @close="itemMenu = null"
+    />
+
+    <ConfirmDialog
+      v-if="pendingDelete"
+      :message="`删除物品「${pendingDelete.name}」？`"
+      detail="该物品及其流转记录将不再显示，且不可恢复。"
+      confirm-text="删除"
+      danger
+      @confirm="confirmDeleteItem"
+      @cancel="pendingDelete = null"
     />
   </div>
 </template>

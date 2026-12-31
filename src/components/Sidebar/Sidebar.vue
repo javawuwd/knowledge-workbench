@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { useKnowledgeStore } from "../../stores/knowledge";
+import ContextMenu from "../ui/ContextMenu.vue";
+import ConfirmDialog from "../ui/ConfirmDialog.vue";
 
 const store = useKnowledgeStore();
 const showNewNotebook = ref(false);
@@ -40,18 +42,120 @@ function selectAllNotes() {
 }
 
 async function handleDeleteNotebook(nb: { id: string; name: string }) {
-  const count = groupedNotes.value.get(nb.id)?.notes.length || 0;
-  const msg =
-    count > 0
-      ? `删除笔记本「${nb.name}」？其中 ${count} 条笔记将一并删除。`
-      : `删除笔记本「${nb.name}」？`;
-  if (!confirm(msg)) return;
-  await store.removeNotebook(nb.id);
+  requestNotebookDelete(nb.id);
 }
 
 async function handleDeleteNote(note: { id: string; title: string }) {
-  if (!confirm(`删除笔记「${note.title || "无标题"}」？`)) return;
-  await store.removeNote(note.id);
+  requestNoteDelete(note.id);
+}
+
+// ========== 右键菜单 ==========
+type MenuKind = "notebook" | "note" | "all";
+
+const menu = ref<{
+  x: number;
+  y: number;
+  kind: MenuKind;
+  notebookId?: string;
+  noteId?: string;
+} | null>(null);
+
+const menuItems = computed(() => {
+  if (!menu.value) return [];
+  if (menu.value.kind === "notebook") {
+    return [
+      { icon: "📝", label: "新建笔记" },
+      { icon: "🗑", label: "删除笔记本", danger: true },
+    ];
+  }
+  if (menu.value.kind === "note") {
+    return [
+      { icon: "📝", label: "新建笔记" },
+      { icon: "🗑", label: "删除笔记", danger: true },
+    ];
+  }
+  return [{ icon: "📝", label: "新建笔记" }];
+});
+
+function openNotebookMenu(e: MouseEvent, nb: { id: string }) {
+  menu.value = { x: e.clientX, y: e.clientY, kind: "notebook", notebookId: nb.id };
+}
+
+function openNoteMenu(e: MouseEvent, note: { id: string; notebook_id: string }) {
+  menu.value = {
+    x: e.clientX,
+    y: e.clientY,
+    kind: "note",
+    notebookId: note.notebook_id,
+    noteId: note.id,
+  };
+}
+
+function openAllMenu(e: MouseEvent) {
+  menu.value = { x: e.clientX, y: e.clientY, kind: "all" };
+}
+
+function startCreateNote(notebookId?: string) {
+  if (notebookId) store.selectedNotebookId = notebookId;
+  showNewNote.value = true;
+}
+
+function onMenuSelect(index: number) {
+  const m = menu.value;
+  menu.value = null;
+  if (!m) return;
+  if (m.kind === "notebook") {
+    if (index === 0) startCreateNote(m.notebookId);
+    else if (m.notebookId) requestNotebookDelete(m.notebookId);
+  } else if (m.kind === "note") {
+    if (index === 0) startCreateNote(m.notebookId);
+    else if (m.noteId) requestNoteDelete(m.noteId);
+  } else {
+    startCreateNote(store.selectedNotebookId ?? undefined);
+  }
+}
+
+// ========== 删除确认（用应用内弹窗，避免 WebView 原生 confirm 失效） ==========
+const pendingDelete = ref<{
+  type: "notebook" | "note";
+  id: string;
+  message: string;
+  detail: string;
+} | null>(null);
+
+function requestNotebookDelete(id: string) {
+  const nb = store.notebooks.find((n) => n.id === id);
+  if (!nb) return;
+  const count = groupedNotes.value.get(id)?.notes.length || 0;
+  pendingDelete.value = {
+    type: "notebook",
+    id,
+    message: `删除笔记本「${nb.name}」？`,
+    detail: count > 0 ? `其中 ${count} 条笔记将一并删除，且不可恢复。` : "该操作不可恢复。",
+  };
+}
+
+function requestNoteDelete(id: string) {
+  const note = store.notes.find((n) => n.id === id);
+  if (!note) return;
+  pendingDelete.value = {
+    type: "note",
+    id,
+    message: `删除笔记「${note.title || "无标题"}」？`,
+    detail: "删除后不可恢复。",
+  };
+}
+
+async function confirmDelete() {
+  const p = pendingDelete.value;
+  pendingDelete.value = null;
+  if (!p) return;
+  try {
+    if (p.type === "notebook") await store.removeNotebook(p.id);
+    else await store.removeNote(p.id);
+  } catch (e) {
+    alert(`删除失败：${(e as Error)?.message ?? e}`);
+  }
 }
 
 const cleaning = ref(false);
@@ -98,6 +202,7 @@ async function handleCleanupAssets() {
           class="notebook-item"
           :class="{ active: store.selectedNotebookId === null && !store.searchQuery }"
           @click="selectAllNotes"
+          @contextmenu.prevent="openAllMenu($event)"
         >
           <span>📋 全部笔记</span>
         </div>
@@ -107,6 +212,7 @@ async function handleCleanupAssets() {
           class="notebook-item"
           :class="{ active: store.selectedNotebookId === nb.id }"
           @click="store.selectNotebook(nb.id)"
+          @contextmenu.prevent="openNotebookMenu($event, nb)"
         >
           <span class="item-name">📁 {{ nb.name }}</span>
           <span class="item-meta">
@@ -147,6 +253,7 @@ async function handleCleanupAssets() {
           class="note-item"
           :class="{ active: store.currentNote?.id === note.id }"
           @click="store.selectNote(note.id)"
+          @contextmenu.prevent="openNoteMenu($event, note)"
         >
           <button class="del-btn note-del" title="删除笔记" @click.stop="handleDeleteNote(note)">🗑</button>
           <div class="note-title">{{ note.title || "无标题" }}</div>
@@ -168,6 +275,27 @@ async function handleCleanupAssets() {
         </button>
       </div>
     </div>
+
+    <!-- 右键菜单 -->
+    <ContextMenu
+      v-if="menu"
+      :x="menu.x"
+      :y="menu.y"
+      :items="menuItems"
+      @select="onMenuSelect"
+      @close="menu = null"
+    />
+
+    <!-- 删除确认 -->
+    <ConfirmDialog
+      v-if="pendingDelete"
+      :message="pendingDelete.message"
+      :detail="pendingDelete.detail"
+      confirm-text="删除"
+      danger
+      @confirm="confirmDelete"
+      @cancel="pendingDelete = null"
+    />
   </aside>
 </template>
 
@@ -396,7 +524,7 @@ async function handleCleanupAssets() {
 .tag {
   font-size: 11px;
   color: var(--accent);
-  background: rgba(233, 69, 96, 0.1);
+  background: var(--bg-tertiary);
   padding: 1px 6px;
   border-radius: 8px;
 }

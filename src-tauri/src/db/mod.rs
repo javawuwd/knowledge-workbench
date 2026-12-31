@@ -108,7 +108,42 @@ impl Database {
     pub fn init(path: &Path) -> anyhow::Result<Self> {
         let conn = Connection::open(path)?;
         conn.execute_batch(schema::INIT_SQL)?;
-        Ok(Self { conn })
+        let db = Self { conn };
+        db.migrate()?;
+        Ok(db)
+    }
+
+    // 老版本 data.db 补齐后加的列（CREATE TABLE IF NOT EXISTS 不会给已存在的表加列）
+    fn migrate(&self) -> anyhow::Result<()> {
+        let columns = [
+            ("notes", "is_deleted", "INTEGER NOT NULL DEFAULT 0"),
+            ("items", "category", "TEXT NOT NULL DEFAULT ''"),
+            ("items", "photo", "TEXT"),
+            ("items", "note", "TEXT NOT NULL DEFAULT ''"),
+            ("tasks", "tags", "TEXT NOT NULL DEFAULT ''"),
+            ("tasks", "done_at", "INTEGER"),
+        ];
+        for (table, column, decl) in columns {
+            if !self.has_column(table, column)? {
+                self.conn.execute_batch(&format!(
+                    "ALTER TABLE {} ADD COLUMN {} {}",
+                    table, column, decl
+                ))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn has_column(&self, table: &str, column: &str) -> anyhow::Result<bool> {
+        let mut stmt = self.conn.prepare(&format!("PRAGMA table_info({})", table))?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let name: String = row.get(1)?;
+            if name == column {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub fn init_defaults(&self) -> anyhow::Result<()> {

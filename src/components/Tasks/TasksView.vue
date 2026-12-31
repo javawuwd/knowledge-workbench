@@ -5,6 +5,8 @@ import * as api from "../../api";
 import { renderElementToPdf } from "../../utils/exportPdf";
 import TaskDetail from "./TaskDetail.vue";
 import TaskFormModal from "./TaskFormModal.vue";
+import ContextMenu from "../ui/ContextMenu.vue";
+import ConfirmDialog from "../ui/ConfirmDialog.vue";
 import {
   PRIORITY_LABELS,
   dueLabel,
@@ -25,6 +27,49 @@ const exporting = ref(false);
 
 const showForm = ref(false);
 const editingTask = ref<Task | null>(null);
+
+// 右键菜单 / 删除确认
+const taskMenu = ref<{ x: number; y: number; task: Task } | null>(null);
+const pendingDelete = ref<Task | null>(null);
+const menuItems = computed(() => [
+  {
+    icon: taskMenu.value?.task.done ? "↩️" : "✅",
+    label: taskMenu.value?.task.done ? "撤销完成" : "标记完成",
+  },
+  { icon: "✏️", label: "编辑任务" },
+  { icon: "🗑", label: "删除任务", danger: true },
+]);
+
+function openTaskMenu(e: MouseEvent, task: Task) {
+  selectedId.value = task.id;
+  taskMenu.value = { x: e.clientX, y: e.clientY, task };
+}
+
+function onMenuSelect(index: number) {
+  const target = taskMenu.value?.task;
+  taskMenu.value = null;
+  if (!target) return;
+  if (index === 0) toggleDone(target);
+  else if (index === 1) {
+    editingTask.value = target;
+    showForm.value = true;
+  } else {
+    pendingDelete.value = target;
+  }
+}
+
+async function confirmDeleteTask() {
+  const task = pendingDelete.value;
+  pendingDelete.value = null;
+  if (!task) return;
+  try {
+    await api.deleteTask(task.id);
+    if (selectedId.value === task.id) selectedId.value = null;
+    await loadTasks(false);
+  } catch (e) {
+    alert("删除失败：" + (e as Error)?.message);
+  }
+}
 
 const selected = computed(
   () => tasks.value.find((t) => t.id === selectedId.value) ?? null
@@ -127,17 +172,8 @@ async function toggleSelected() {
   if (task) await toggleDone(task);
 }
 
-async function removeTask() {
-  const task = selected.value;
-  if (!task) return;
-  if (!confirm(`确定删除任务「${task.title}」？`)) return;
-  try {
-    await api.deleteTask(task.id);
-    selectedId.value = null;
-    await loadTasks(false);
-  } catch (e) {
-    alert("删除失败：" + (e as Error)?.message);
-  }
+function removeTask() {
+  if (selected.value) pendingDelete.value = selected.value;
 }
 
 // ========== 导出任务清单 ==========
@@ -291,6 +327,7 @@ onMounted(() => loadTasks(false));
             overdue: overdueDaysOf(task) > 0,
           }"
           @click="select(task)"
+          @contextmenu.prevent="openTaskMenu($event, task)"
         >
           <button
             class="check"
@@ -342,6 +379,25 @@ onMounted(() => loadTasks(false));
       :task="editingTask"
       @close="showForm = false"
       @saved="onSaved"
+    />
+
+    <ContextMenu
+      v-if="taskMenu"
+      :x="taskMenu.x"
+      :y="taskMenu.y"
+      :items="menuItems"
+      @select="onMenuSelect"
+      @close="taskMenu = null"
+    />
+
+    <ConfirmDialog
+      v-if="pendingDelete"
+      :message="`删除任务「${pendingDelete.title}」？`"
+      detail="该任务及其子任务将不再显示，且不可恢复。"
+      confirm-text="删除"
+      danger
+      @confirm="confirmDeleteTask"
+      @cancel="pendingDelete = null"
     />
   </div>
 </template>

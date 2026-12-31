@@ -104,7 +104,7 @@ onMounted(() => {
     <!-- 顶部工具栏 -->
     <header class="toolbar">
       <div class="toolbar-left">
-        <span class="logo">🗂 个人工作台</span>
+        <span class="logo">🧰 个人工作台</span>
         <div class="view-tabs">
           <button
             class="view-tab"
