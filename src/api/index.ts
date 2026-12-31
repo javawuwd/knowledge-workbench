@@ -466,6 +466,12 @@ export const deleteNote = (id: string) => {
   return Promise.resolve();
 };
 
+// 彻底清理已软删除的笔记（演示模式里删除即移除，无可清理数据）
+export const purgeDeletedNotes = () => {
+  if (IS_TAURI) return invoke<number>("purge_deleted_notes");
+  return Promise.resolve(0);
+};
+
 export const moveNote = (id: string, newNotebookId: string) => {
   if (IS_TAURI) return invoke<void>("move_note", { id, newNotebookId });
   const note = demoNotes.find((n) => n.id === id);

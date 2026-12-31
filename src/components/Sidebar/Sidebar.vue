@@ -159,6 +159,9 @@ async function confirmDelete() {
 }
 
 const cleaning = ref(false);
+const purging = ref(false);
+const showPurgeConfirm = ref(false);
+
 async function handleCleanupAssets() {
   if (!confirm("将删除 data/assets 下没有被任何未删除笔记引用的图片，是否继续？")) return;
   cleaning.value = true;
@@ -169,6 +172,23 @@ async function handleCleanupAssets() {
     alert("清理失败：" + (e as Error)?.message);
   } finally {
     cleaning.value = false;
+  }
+}
+
+async function handlePurgeDeleted() {
+  showPurgeConfirm.value = false;
+  purging.value = true;
+  try {
+    const removed = await store.purgeDeletedNotes();
+    alert(
+      removed > 0
+        ? `已彻底清理 ${removed} 条已删除笔记，并压缩数据库文件`
+        : "没有需要清理的已删除笔记"
+    );
+  } catch (e) {
+    alert("清理失败：" + (e as Error)?.message);
+  } finally {
+    purging.value = false;
   }
 }
 </script>
@@ -273,6 +293,9 @@ async function handleCleanupAssets() {
         <button class="cleanup-btn" :disabled="cleaning" @click="handleCleanupAssets">
           🧹 {{ cleaning ? "清理中..." : "清理未引用图片" }}
         </button>
+        <button class="cleanup-btn" :disabled="purging" @click="showPurgeConfirm = true">
+          🗑 {{ purging ? "清理中..." : "彻底清理已删除笔记" }}
+        </button>
       </div>
     </div>
 
@@ -295,6 +318,17 @@ async function handleCleanupAssets() {
       danger
       @confirm="confirmDelete"
       @cancel="pendingDelete = null"
+    />
+
+    <!-- 彻底清理确认 -->
+    <ConfirmDialog
+      v-if="showPurgeConfirm"
+      message="彻底清理已删除笔记？"
+      detail="将永久删除所有已标记删除的笔记（含已删除的空笔记本），并压缩数据库文件，操作不可恢复。"
+      confirm-text="彻底清理"
+      danger
+      @confirm="handlePurgeDeleted"
+      @cancel="showPurgeConfirm = false"
     />
   </aside>
 </template>
@@ -541,6 +575,9 @@ async function handleCleanupAssets() {
   padding-top: 10px;
   border-top: 1px solid var(--border);
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .cleanup-btn {

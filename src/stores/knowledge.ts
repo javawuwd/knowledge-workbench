@@ -156,6 +156,11 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
     return api.cleanupOrphanAssets();
   }
 
+  // 彻底清理已软删除的笔记，返回清理数量
+  async function purgeDeletedNotes(): Promise<number> {
+    return api.purgeDeletedNotes();
+  }
+
   // 从 YAML 解析结果导入：新建笔记本 + 一条汇总笔记
   async function importTestItems(parsed: TestItemsImport) {
     const nb = await api.createNotebook(parsed.notebookName);
@@ -272,6 +277,7 @@ export const useKnowledgeStore = defineStore("knowledge", () => {
     resolveImage,
     preloadImage,
     cleanupOrphanAssets,
+    purgeDeletedNotes,
     importTestItems,
   };
 });

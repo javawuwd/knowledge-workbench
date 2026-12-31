@@ -449,6 +449,29 @@ pub fn delete_note(db: &Database, id: &str) -> Result<()> {
     Ok(())
 }
 
+// 彻底清理软删数据：物理删除已删除笔记、关联标签和已删除笔记本，并压缩数据库文件
+pub fn purge_deleted_notes(db: &Database) -> Result<usize> {
+    let count: i64 = db.conn.query_row(
+        "SELECT COUNT(*) FROM notes WHERE is_deleted = 1",
+        [],
+        |row| row.get(0),
+    )?;
+
+    db.conn.execute(
+        "DELETE FROM note_tags WHERE note_id IN (SELECT id FROM notes WHERE is_deleted = 1)",
+        [],
+    )?;
+    db.conn
+        .execute("DELETE FROM notes WHERE is_deleted = 1", [])?;
+    // 已删除笔记本此时已无笔记引用，可以安全物理删除
+    db.conn
+        .execute("DELETE FROM notebooks WHERE is_deleted = 1", [])?;
+    // VACUUM 不能在事务中执行，放在最后单独执行以收缩文件
+    db.conn.execute_batch("VACUUM;")?;
+
+    Ok(count as usize)
+}
+
 // 返回所有未删除笔记的正文，用于统计图片附件引用
 pub fn get_active_note_contents(db: &Database) -> Result<Vec<String>> {
     let mut stmt = db

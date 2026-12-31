@@ -82,6 +82,12 @@ pub fn delete_note(id: String, state: State<'_, AppState>) -> Result<(), String>
 }
 
 #[tauri::command]
+pub fn purge_deleted_notes(state: State<'_, AppState>) -> Result<usize, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::purge_deleted_notes(&db).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn move_note(
     id: String,
     new_notebook_id: String,

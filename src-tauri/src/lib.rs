@@ -50,6 +50,7 @@ pub fn run() {
             commands::create_note,
             commands::update_note,
             commands::delete_note,
+            commands::purge_deleted_notes,
             commands::move_note,
             commands::search_notes,
             // 标签
