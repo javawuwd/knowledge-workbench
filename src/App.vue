@@ -71,8 +71,19 @@ async function onYamlFile(e: Event) {
   }
 }
 
-onMounted(async () => {
-  await store.loadAll();
+const loadError = ref("");
+
+async function initData() {
+  loadError.value = "";
+  try {
+    await store.loadAll();
+  } catch (e) {
+    loadError.value = (e as Error)?.message || String(e);
+  }
+}
+
+onMounted(() => {
+  initData();
 });
 
 // 全局快捷键
@@ -101,6 +112,12 @@ onMounted(() => {
 
 <template>
   <div class="app-container">
+    <!-- 数据加载失败提示 -->
+    <div v-if="loadError" class="load-error">
+      <span>⚠️ 数据加载失败：{{ loadError }}</span>
+      <button class="retry-btn" @click="initData">重试</button>
+    </div>
+
     <!-- 顶部工具栏 -->
     <header class="toolbar">
       <div class="toolbar-left">
@@ -198,6 +215,27 @@ onMounted(() => {
   flex-direction: column;
   height: 100%;
   width: 100%;
+}
+
+.load-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #fdecea;
+  color: #b3261e;
+  font-size: 12px;
+  border-bottom: 1px solid #f5c6c2;
+}
+
+.retry-btn {
+  padding: 3px 10px;
+  border: 1px solid #b3261e;
+  background: transparent;
+  color: #b3261e;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .toolbar {
