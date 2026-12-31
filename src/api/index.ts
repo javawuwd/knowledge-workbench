@@ -7,6 +7,10 @@ import type {
   CreateNotePayload,
   UpdateNotePayload,
   RulePayload,
+  Item,
+  ItemLog,
+  ItemPayload,
+  ItemLogPayload,
 } from "../types";
 
 // ============================================================
@@ -200,6 +204,127 @@ function demoClassify(noteId: string): ClassifyResult | null {
   };
 }
 
+// 演示模式下的物品数据
+const DAY = 86400;
+const demoItems: Item[] = [
+  {
+    id: "item-1",
+    name: "索尼 A7M3 相机",
+    category: "数码",
+    photo: null,
+    location: "书房防潮箱",
+    note: "含 24-70 镜头",
+    created_at: now() - DAY * 120,
+    updated_at: now() - DAY * 20,
+    status: "borrowed",
+    borrower: "李四",
+    borrowed_at: now() - DAY * 20,
+    last_action_at: now() - DAY * 20,
+  },
+  {
+    id: "item-2",
+    name: "博世电动螺丝刀",
+    category: "工具",
+    photo: null,
+    location: "工具柜第二层",
+    note: "",
+    created_at: now() - DAY * 200,
+    updated_at: now() - DAY * 10,
+    status: "in_stock",
+    borrower: null,
+    borrowed_at: null,
+    last_action_at: now() - DAY * 10,
+  },
+  {
+    id: "item-3",
+    name: "戴尔 U2419H 显示器",
+    category: "数码",
+    photo: null,
+    location: "已送出",
+    note: "送给了表弟",
+    created_at: now() - DAY * 400,
+    updated_at: now() - DAY * 60,
+    status: "gifted",
+    borrower: null,
+    borrowed_at: null,
+    last_action_at: now() - DAY * 60,
+  },
+];
+
+const demoItemLogs: ItemLog[] = [
+  {
+    id: "log-1",
+    item_id: "item-1",
+    action: "borrow",
+    person: "李四",
+    location: "",
+    note: "周末拍婚礼",
+    at: now() - DAY * 20,
+  },
+  {
+    id: "log-2",
+    item_id: "item-1",
+    action: "move",
+    person: "",
+    location: "书房防潮箱",
+    note: "从客厅柜子挪过来",
+    at: now() - DAY * 60,
+  },
+  {
+    id: "log-3",
+    item_id: "item-2",
+    action: "move",
+    person: "",
+    location: "工具柜第二层",
+    note: "",
+    at: now() - DAY * 10,
+  },
+  {
+    id: "log-4",
+    item_id: "item-3",
+    action: "gift",
+    person: "表弟",
+    location: "",
+    note: "旧显示器淘汰",
+    at: now() - DAY * 60,
+  },
+];
+
+// 演示模式下按流水推导状态，与后端逻辑保持一致
+function demoItemState(itemId: string, fallbackAt: number) {
+  const latest = demoItemLogs
+    .filter(
+      (l) =>
+        l.item_id === itemId &&
+        (l.action === "borrow" || l.action === "return" || l.action === "gift")
+    )
+    .sort((a, b) => b.at - a.at)[0];
+
+  if (!latest) {
+    return {
+      status: "in_stock" as const,
+      borrower: null,
+      borrowed_at: null,
+      last_action_at: fallbackAt,
+    };
+  }
+  const borrowed = latest.action === "borrow";
+  return {
+    status: (latest.action === "borrow"
+      ? "borrowed"
+      : latest.action === "gift"
+        ? "gifted"
+        : "in_stock") as Item["status"],
+    borrower: borrowed && latest.person ? latest.person : null,
+    borrowed_at: borrowed ? latest.at : null,
+    last_action_at: latest.at,
+  };
+}
+
+function withState(item: Item): Item {
+  return { ...item, ...demoItemState(item.id, item.updated_at) };
+}
+
 // ============================================================
 // 统一导出
 // ============================================================
@@ -344,6 +469,94 @@ export const classifyNote = (noteId: string) => {
   return Promise.resolve(demoClassify(noteId));
 };
 
+// ========== 物品流转 ==========
+export const getItems = () => {
+  if (IS_TAURI) return invoke<Item[]>("get_items");
+  return Promise.resolve(demoItems.map(withState));
+};
+
+export const createItem = (payload: ItemPayload) => {
+  if (IS_TAURI) return invoke<Item>("create_item", { payload });
+  const ts = now();
+  const item: Item = {
+    id: `item-${Date.now()}`,
+    name: payload.name,
+    category: payload.category ?? "",
+    photo: payload.photo ?? null,
+    location: payload.location ?? "",
+    note: payload.note ?? "",
+    created_at: ts,
+    updated_at: ts,
+    status: "in_stock",
+    borrower: null,
+    borrowed_at: null,
+    last_action_at: ts,
+  };
+  demoItems.unshift(item);
+  return Promise.resolve(withState(item));
+};
+
+export const updateItem = (id: string, payload: ItemPayload) => {
+  if (IS_TAURI) return invoke<void>("update_item", { id, payload });
+  const item = demoItems.find((i) => i.id === id);
+  if (item) {
+    item.name = payload.name;
+    item.category = payload.category ?? "";
+    item.photo = payload.photo ?? null;
+    item.location = payload.location ?? "";
+    item.note = payload.note ?? "";
+    item.updated_at = now();
+  }
+  return Promise.resolve();
+};
+
+export const deleteItem = (id: string) => {
+  if (IS_TAURI) return invoke<void>("delete_item", { id });
+  const i = demoItems.findIndex((it) => it.id === id);
+  if (i >= 0) demoItems.splice(i, 1);
+  for (let j = demoItemLogs.length - 1; j >= 0; j--) {
+    if (demoItemLogs[j].item_id === id) demoItemLogs.splice(j, 1);
+  }
+  return Promise.resolve();
+};
+
+export const getItemLogs = (itemId: string) => {
+  if (IS_TAURI) return invoke<ItemLog[]>("get_item_logs", { itemId });
+  return Promise.resolve(
+    demoItemLogs.filter((l) => l.item_id === itemId).sort((a, b) => b.at - a.at)
+  );
+};
+
+export const addItemLog = (payload: ItemLogPayload) => {
+  if (IS_TAURI) {
+    return invoke<ItemLog>("add_item_log", {
+      itemId: payload.itemId,
+      action: payload.action,
+      person: payload.person ?? "",
+      location: payload.location ?? "",
+      note: payload.note ?? "",
+      at: payload.at ?? null,
+    });
+  }
+  const ts = now();
+  const log: ItemLog = {
+    id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    item_id: payload.itemId,
+    action: payload.action,
+    person: payload.person ?? "",
+    location: payload.location ?? "",
+    note: payload.note ?? "",
+    at: payload.at ?? ts,
+  };
+  demoItemLogs.push(log);
+  const item = demoItems.find((i) => i.id === payload.itemId);
+  if (item) {
+    if (payload.action === "move" && log.location) item.location = log.location;
+    item.updated_at = ts;
+  }
+  return Promise.resolve(log);
+};
+
 // ========== 系统 ==========
 export const getDataDir = () => {
   if (IS_TAURI) return invoke<string>("get_data_dir");
@@ -383,6 +596,12 @@ export const cleanupOrphanAssets = () => {
   const re = /assets\/([^)\s"'?#<>]+)/g;
   for (const note of demoNotes) {
     for (const m of note.content.matchAll(re)) referenced.add(m[1]);
+  }
+  // 物品照片同样受保护
+  for (const item of demoItems) {
+    if (item.photo?.startsWith("assets/")) {
+      referenced.add(item.photo.slice("assets/".length));
+    }
   }
   let removed = 0;
   for (const key of [...demoAttachments.keys()]) {

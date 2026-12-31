@@ -5,10 +5,20 @@ import Sidebar from "./components/Sidebar/Sidebar.vue";
 import Editor from "./components/Editor/Editor.vue";
 import Preview from "./components/Preview/Preview.vue";
 import RuleManager from "./components/Rules/RuleManager.vue";
+import ItemsView from "./components/Items/ItemsView.vue";
 import { parseTestItemsYaml } from "./utils/testItemsYaml";
 
 const store = useKnowledgeStore();
 const showRules = ref(false);
+
+// ========== 顶部视图切换 ==========
+type View = "notes" | "items";
+const view = ref<View>((localStorage.getItem("kw-view") as View) || "notes");
+
+function switchView(v: View) {
+  view.value = v;
+  localStorage.setItem("kw-view", v);
+}
 
 // ========== 明暗主题 ==========
 type Theme = "dark" | "light";
@@ -94,21 +104,39 @@ onMounted(() => {
     <header class="toolbar">
       <div class="toolbar-left">
         <span class="logo">📚 知识工作台</span>
-        <button class="icon-btn" @click="showRules = !showRules" title="规则设置 (Ctrl+,)">
-          ⚙️
-        </button>
-        <button class="icon-btn" @click="pickYaml" title="从 YAML 导入测试项">
-          📥
-        </button>
-        <input
-          ref="yamlInput"
-          type="file"
-          accept=".yaml,.yml"
-          class="hidden-file"
-          @change="onYamlFile"
-        />
+        <div class="view-tabs">
+          <button
+            class="view-tab"
+            :class="{ active: view === 'notes' }"
+            @click="switchView('notes')"
+          >
+            📚 笔记
+          </button>
+          <button
+            class="view-tab"
+            :class="{ active: view === 'items' }"
+            @click="switchView('items')"
+          >
+            📦 物品
+          </button>
+        </div>
+        <template v-if="view === 'notes'">
+          <button class="icon-btn" @click="showRules = !showRules" title="规则设置 (Ctrl+,)">
+            ⚙️
+          </button>
+          <button class="icon-btn" @click="pickYaml" title="从 YAML 导入测试项">
+            📥
+          </button>
+          <input
+            ref="yamlInput"
+            type="file"
+            accept=".yaml,.yml"
+            class="hidden-file"
+            @change="onYamlFile"
+          />
+        </template>
       </div>
-      <div class="toolbar-center">
+      <div v-if="view === 'notes'" class="toolbar-center">
         <input
           v-model="store.searchQuery"
           class="search-input"
@@ -116,8 +144,9 @@ onMounted(() => {
           placeholder="🔍 搜索笔记..."
         />
       </div>
+      <div v-else class="toolbar-center"></div>
       <div class="toolbar-right">
-        <span class="status">
+        <span v-if="view === 'notes'" class="status">
           {{ store.notes.length }} 条笔记 · {{ store.rules.filter(r => r.enabled).length }} 条启用规则
         </span>
         <button
@@ -130,7 +159,9 @@ onMounted(() => {
       </div>
     </header>
 
-    <div class="main-content">
+    <ItemsView v-if="view === 'items'" />
+
+    <div v-else class="main-content">
       <Sidebar />
       <Editor v-if="store.currentNote" />
       <div v-else class="empty-state">
@@ -181,6 +212,36 @@ onMounted(() => {
   font-size: 16px;
   font-weight: 600;
   color: var(--accent);
+}
+
+.view-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  background: var(--bg-tertiary);
+  border-radius: 6px;
+}
+
+.view-tab {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+
+.view-tab:hover {
+  color: var(--text-primary);
+}
+
+.view-tab.active {
+  background: var(--bg-secondary);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
 .icon-btn {

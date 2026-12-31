@@ -41,9 +41,34 @@ pub mod schema {
             updated_at  INTEGER NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS items (
+            id          TEXT PRIMARY KEY,
+            name        TEXT NOT NULL,
+            category    TEXT NOT NULL DEFAULT '',
+            photo       TEXT,
+            location    TEXT NOT NULL DEFAULT '',
+            note        TEXT NOT NULL DEFAULT '',
+            created_at  INTEGER NOT NULL,
+            updated_at  INTEGER NOT NULL,
+            is_deleted  INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS item_logs (
+            id          TEXT PRIMARY KEY,
+            item_id     TEXT NOT NULL REFERENCES items(id),
+            action      TEXT NOT NULL,
+            person      TEXT NOT NULL DEFAULT '',
+            location    TEXT NOT NULL DEFAULT '',
+            note        TEXT NOT NULL DEFAULT '',
+            at          INTEGER NOT NULL,
+            created_at  INTEGER NOT NULL
+        );
+
         CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);
         CREATE INDEX IF NOT EXISTS idx_notes_title ON notes(title);
         CREATE INDEX IF NOT EXISTS idx_rules_priority ON classify_rules(priority DESC);
+        CREATE INDEX IF NOT EXISTS idx_items_deleted ON items(is_deleted);
+        CREATE INDEX IF NOT EXISTS idx_item_logs_item ON item_logs(item_id, at DESC);
     "#;
 }
 
@@ -143,6 +168,39 @@ pub struct RuleTarget {
     pub notebook_name: Option<String>, // 方便前端显示
     pub action: String, // "auto_move" | "suggest" | "auto_tag"
     pub tag_names: Option<Vec<String>>,
+}
+
+// ========== 物品流转 ==========
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Item {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub photo: Option<String>,
+    pub location: String,
+    pub note: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+    /// in_stock | borrowed | gifted（由流水推导，不落库）
+    pub status: String,
+    /// 当前借用人（仅 borrowed 有值）
+    pub borrower: Option<String>,
+    /// 本次借出时间（仅 borrowed 有值）
+    pub borrowed_at: Option<i64>,
+    /// 最近一条流水时间，无流水时等于创建时间
+    pub last_action_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItemLog {
+    pub id: String,
+    pub item_id: String,
+    pub action: String,
+    pub person: String,
+    pub location: String,
+    pub note: String,
+    pub at: i64,
 }
 
 // ========== Notebook CRUD ==========
@@ -521,4 +579,257 @@ pub fn delete_rule(db: &Database, id: &str) -> Result<()> {
     db.conn
         .execute("DELETE FROM classify_rules WHERE id = ?1", params![id])?;
     Ok(())
+}
+
+// ========== 物品 CRUD ==========
+
+// 由流水推导物品状态：只看影响状态的流水（借出/归还/转赠），位置变更不影响状态
+fn derive_item_state(
+    db: &Database,
+    item_id: &str,
+    fallback_at: i64,
+) -> Result<(String, Option<String>, Option<i64>, i64)> {
+    let mut stmt = db.conn.prepare(
+        "SELECT action, person, at FROM item_logs WHERE item_id = ?1 AND action IN ('borrow','return','gift') ORDER BY at DESC, created_at DESC LIMIT 1",
+    )?;
+    let latest = stmt
+        .query_row(params![item_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        })
+        .ok();
+
+    match latest {
+        Some((action, person, at)) => {
+            let status = match action.as_str() {
+                "borrow" => "borrowed",
+                "gift" => "gifted",
+                _ => "in_stock",
+            };
+            let borrower = if status == "borrowed" && !person.trim().is_empty() {
+                Some(person)
+            } else {
+                None
+            };
+            let borrowed_at = if status == "borrowed" { Some(at) } else { None };
+            Ok((status.to_string(), borrower, borrowed_at, at))
+        }
+        None => Ok(("in_stock".to_string(), None, None, fallback_at)),
+    }
+}
+
+pub fn get_items(db: &Database) -> Result<Vec<Item>> {
+    let mut stmt = db.conn.prepare(
+        "SELECT id, name, category, photo, location, note, created_at, updated_at FROM items WHERE is_deleted = 0 ORDER BY updated_at DESC",
+    )?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, Option<String>>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, i64>(6)?,
+                row.get::<_, i64>(7)?,
+            ))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+
+    let mut items = Vec::new();
+    for (id, name, category, photo, location, note, created_at, updated_at) in rows {
+        let (status, borrower, borrowed_at, last_action_at) =
+            derive_item_state(db, &id, updated_at)?;
+        items.push(Item {
+            id,
+            name,
+            category,
+            photo,
+            location,
+            note,
+            created_at,
+            updated_at,
+            status,
+            borrower,
+            borrowed_at,
+            last_action_at,
+        });
+    }
+    Ok(items)
+}
+
+pub fn get_item(db: &Database, id: &str) -> Result<Option<Item>> {
+    let row = db
+        .conn
+        .query_row(
+            "SELECT id, name, category, photo, location, note, created_at, updated_at FROM items WHERE id = ?1 AND is_deleted = 0",
+            params![id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, i64>(6)?,
+                    row.get::<_, i64>(7)?,
+                ))
+            },
+        )
+        .ok();
+
+    let Some((id, name, category, photo, location, note, created_at, updated_at)) = row else {
+        return Ok(None);
+    };
+    let (status, borrower, borrowed_at, last_action_at) = derive_item_state(db, &id, updated_at)?;
+    Ok(Some(Item {
+        id,
+        name,
+        category,
+        photo,
+        location,
+        note,
+        created_at,
+        updated_at,
+        status,
+        borrower,
+        borrowed_at,
+        last_action_at,
+    }))
+}
+
+pub fn create_item(
+    db: &Database,
+    name: &str,
+    category: &str,
+    photo: Option<&str>,
+    location: &str,
+    note: &str,
+) -> Result<Item> {
+    let now = Utc::now().timestamp();
+    let id = uuid::Uuid::new_v4().to_string();
+    db.conn.execute(
+        "INSERT INTO items (id, name, category, photo, location, note, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+        params![id, name, category, photo, location, note, now],
+    )?;
+    Ok(Item {
+        id,
+        name: name.to_string(),
+        category: category.to_string(),
+        photo: photo.map(|p| p.to_string()),
+        location: location.to_string(),
+        note: note.to_string(),
+        created_at: now,
+        updated_at: now,
+        status: "in_stock".to_string(),
+        borrower: None,
+        borrowed_at: None,
+        last_action_at: now,
+    })
+}
+
+pub fn update_item(
+    db: &Database,
+    id: &str,
+    name: &str,
+    category: &str,
+    photo: Option<&str>,
+    location: &str,
+    note: &str,
+) -> Result<()> {
+    let now = Utc::now().timestamp();
+    db.conn.execute(
+        "UPDATE items SET name = ?1, category = ?2, photo = ?3, location = ?4, note = ?5, updated_at = ?6 WHERE id = ?7",
+        params![name, category, photo, location, note, now, id],
+    )?;
+    Ok(())
+}
+
+pub fn delete_item(db: &Database, id: &str) -> Result<()> {
+    db.conn.execute(
+        "UPDATE items SET is_deleted = 1 WHERE id = ?1",
+        params![id],
+    )?;
+    Ok(())
+}
+
+pub fn get_item_logs(db: &Database, item_id: &str) -> Result<Vec<ItemLog>> {
+    let mut stmt = db.conn.prepare(
+        "SELECT id, item_id, action, person, location, note, at FROM item_logs WHERE item_id = ?1 ORDER BY at DESC, created_at DESC",
+    )?;
+    let logs = stmt
+        .query_map(params![item_id], |row| {
+            Ok(ItemLog {
+                id: row.get(0)?,
+                item_id: row.get(1)?,
+                action: row.get(2)?,
+                person: row.get(3)?,
+                location: row.get(4)?,
+                note: row.get(5)?,
+                at: row.get(6)?,
+            })
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(logs)
+}
+
+// 追加一条流转记录；位置变更会同步物品的当前位置
+pub fn add_item_log(
+    db: &Database,
+    item_id: &str,
+    action: &str,
+    person: &str,
+    location: &str,
+    note: &str,
+    at: Option<i64>,
+) -> Result<ItemLog> {
+    let now = Utc::now().timestamp();
+    let at = at.unwrap_or(now);
+    let id = uuid::Uuid::new_v4().to_string();
+
+    let tx = db.conn.unchecked_transaction()?;
+    tx.execute(
+        "INSERT INTO item_logs (id, item_id, action, person, location, note, at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![id, item_id, action, person, location, note, at, now],
+    )?;
+    if action == "move" && !location.trim().is_empty() {
+        tx.execute(
+            "UPDATE items SET location = ?1, updated_at = ?2 WHERE id = ?3",
+            params![location, now, item_id],
+        )?;
+    } else {
+        tx.execute(
+            "UPDATE items SET updated_at = ?1 WHERE id = ?2",
+            params![now, item_id],
+        )?;
+    }
+    tx.commit()?;
+
+    Ok(ItemLog {
+        id,
+        item_id: item_id.to_string(),
+        action: action.to_string(),
+        person: person.to_string(),
+        location: location.to_string(),
+        note: note.to_string(),
+        at,
+    })
+}
+
+// 所有未删除物品的照片，用于附件清理时排除
+pub fn get_active_item_photos(db: &Database) -> Result<Vec<String>> {
+    let mut stmt = db
+        .conn
+        .prepare("SELECT photo FROM items WHERE is_deleted = 0 AND photo IS NOT NULL AND photo <> ''")?;
+    let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+    let mut photos = Vec::new();
+    for r in rows {
+        photos.push(r?);
+    }
+    Ok(photos)
 }

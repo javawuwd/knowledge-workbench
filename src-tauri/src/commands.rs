@@ -196,6 +196,105 @@ pub fn classify_note(note_id: String, state: State<'_, AppState>) -> Result<Opti
     }
 }
 
+// ========== 物品流转命令 ==========
+
+#[derive(Debug, Deserialize)]
+pub struct ItemPayload {
+    pub name: String,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub photo: Option<String>,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+fn normalize_photo(photo: Option<&str>) -> Option<&str> {
+    photo.filter(|p| !p.trim().is_empty())
+}
+
+#[tauri::command]
+pub fn get_items(state: State<'_, AppState>) -> Result<Vec<db::Item>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::get_items(&db).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn create_item(payload: ItemPayload, state: State<'_, AppState>) -> Result<db::Item, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::create_item(
+        &db,
+        &payload.name,
+        &payload.category,
+        normalize_photo(payload.photo.as_deref()),
+        &payload.location,
+        &payload.note,
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_item(
+    id: String,
+    payload: ItemPayload,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::update_item(
+        &db,
+        &id,
+        &payload.name,
+        &payload.category,
+        normalize_photo(payload.photo.as_deref()),
+        &payload.location,
+        &payload.note,
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_item(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::delete_item(&db, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_item_logs(
+    item_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<db::ItemLog>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::get_item_logs(&db, &item_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn add_item_log(
+    item_id: String,
+    action: String,
+    person: String,
+    location: String,
+    note: String,
+    at: Option<i64>,
+    state: State<'_, AppState>,
+) -> Result<db::ItemLog, String> {
+    if !matches!(action.as_str(), "borrow" | "return" | "move" | "gift") {
+        return Err("未知的流转类型".into());
+    }
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db::add_item_log(
+        &db,
+        &item_id,
+        &action,
+        person.trim(),
+        location.trim(),
+        note.trim(),
+        at,
+    )
+    .map_err(|e| e.to_string())
+}
+
 // ========== 系统命令 ==========
 
 #[tauri::command]
@@ -312,6 +411,16 @@ pub fn cleanup_orphan_assets(state: State<'_, AppState>) -> Result<usize, String
     for c in &contents {
         for name in extract_asset_names(c) {
             referenced.insert(name);
+        }
+    }
+    // 物品照片同样受保护，避免被当成孤儿附件删掉
+    let item_photos = {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        db::get_active_item_photos(&db).map_err(|e| e.to_string())?
+    };
+    for p in item_photos {
+        if let Some(name) = p.strip_prefix("assets/") {
+            referenced.insert(name.to_string());
         }
     }
 

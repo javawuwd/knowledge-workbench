@@ -83,3 +83,51 @@ export interface RulePayload {
   conditions: RuleConditions;
   target: RuleTarget;
 }
+
+// ========== 物品流转 ==========
+
+export type ItemStatus = "in_stock" | "borrowed" | "gifted";
+export type ItemAction = "borrow" | "return" | "move" | "gift";
+
+export interface Item {
+  id: string;
+  name: string;
+  category: string;
+  photo: string | null;
+  location: string;
+  note: string;
+  created_at: number;
+  updated_at: number;
+  /** 由流水推导：在库 / 借出中 / 已转赠 */
+  status: ItemStatus;
+  borrower: string | null;
+  borrowed_at: number | null;
+  last_action_at: number;
+}
+
+export interface ItemLog {
+  id: string;
+  item_id: string;
+  action: ItemAction;
+  person: string;
+  location: string;
+  note: string;
+  at: number;
+}
+
+export interface ItemPayload {
+  name: string;
+  category?: string;
+  photo?: string | null;
+  location?: string;
+  note?: string;
+}
+
+export interface ItemLogPayload {
+  itemId: string;
+  action: ItemAction;
+  person?: string;
+  location?: string;
+  note?: string;
+  at?: number;
+}

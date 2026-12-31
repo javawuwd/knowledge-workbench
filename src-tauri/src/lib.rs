@@ -62,6 +62,13 @@ pub fn run() {
             commands::update_rule,
             commands::delete_rule,
             commands::classify_note,
+            // 物品流转
+            commands::get_items,
+            commands::create_item,
+            commands::update_item,
+            commands::delete_item,
+            commands::get_item_logs,
+            commands::add_item_log,
             // 系统
             commands::get_data_dir,
             commands::open_data_dir,
